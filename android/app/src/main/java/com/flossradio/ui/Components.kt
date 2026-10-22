@@ -61,6 +61,13 @@ fun layerColor(band: Band): Color = when (band) {
 fun sizeText(bytes: Long): String =
     if (bytes >= 1_000_000) "%.1f MB".format(bytes / 1e6) else "${bytes / 1024} KB"
 
+/** `%g`-style power label, matching the desktop column. */
+fun formatPower(power: Double): String {
+    if (power <= 0.0) return ""
+    val text = if (power >= 10.0) "%.1f".format(power) else "%.3f".format(power)
+    return text.trimEnd('0').trimEnd('.') + " kW"
+}
+
 fun fmtMs(ms: Long): String {
     val s = (ms / 1000).coerceAtLeast(0)
     return "%d:%02d".format(s / 60, s % 60)
@@ -223,7 +230,7 @@ fun StationRow(
                         overflow = TextOverflow.Ellipsis
                     )
                     val details = listOf(
-                        if (station.power > 0) "%.1f kW".format(station.power) else "",
+                        formatPower(station.power),
                         station.owner.titleCaseLabel()
                     ).filter { it.isNotBlank() }
                     if (details.isNotEmpty()) {

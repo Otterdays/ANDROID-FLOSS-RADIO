@@ -119,7 +119,16 @@ private fun RadiusDialog(vm: RadioViewModel) {
 
 @Composable
 private fun AlarmDialog(vm: RadioViewModel) {
-    val choices = remember { vm.favorites.filter { it.url.isNotBlank() } }
+    val choices = remember {
+        val base = vm.favorites.filter { it.url.isNotBlank() }
+        val current = vm.now
+        // like the desktop dialog: the current stream can be the alarm even if it isn't a favorite
+        if (current != null && current.url.isNotBlank() && base.none { it.favKey == current.favKey }) {
+            listOf(current) + base
+        } else {
+            base
+        }
+    }
     val parts = vm.alarmTime.split(":")
     var on by remember { mutableStateOf(vm.alarmOn) }
     var hour by remember { mutableStateOf(parts.getOrNull(0) ?: "07") }

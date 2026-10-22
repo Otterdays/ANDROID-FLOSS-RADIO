@@ -324,12 +324,12 @@ private fun RadarMap(
             drawText(textMeasurer, "W", Offset(6f, size.height / 2f + 4f), TextStyle(color = Color(0xFF6A6A85), fontSize = 10.sp))
             drawText(textMeasurer, "E", Offset(size.width - 16f, size.height / 2f + 4f), TextStyle(color = Color(0xFF6A6A85), fontSize = 10.sp))
 
-            // selection
-            selected?.let { (point, offset) ->
-                if (offset != Offset.Zero) {
-                    drawCircle(Color.White, dot + 3.dp.toPx(), offset, style = Stroke(2.dp.toPx()))
-                    drawCircle(LayerColors[point.layer] ?: Accent, dot, offset)
-                }
+            // selection (looked up in the current projection so it follows zoom/pan)
+            val selectedKey = selected?.first?.station?.favKey
+            val selectedPoint = projected.firstOrNull { it.first.station.favKey == selectedKey }
+            selectedPoint?.let { (point, offset) ->
+                drawCircle(Color.White, dot + 3.dp.toPx(), offset, style = Stroke(2.dp.toPx()))
+                drawCircle(LayerColors[point.layer] ?: Accent, dot, offset)
             }
         }
 
@@ -373,7 +373,7 @@ private fun mapTooltip(point: MapPoint): String {
         listOf(
             "%.0f mi".format(s.miles),
             s.cityTitle,
-            if (s.power > 0) "%.1f kW".format(s.power) else "",
+            formatPower(s.power),
             s.owner
         ).filter { it.isNotBlank() }.joinToString(" · ")
     }

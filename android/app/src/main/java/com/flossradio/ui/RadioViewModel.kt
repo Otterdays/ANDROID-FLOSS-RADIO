@@ -295,7 +295,9 @@ class RadioViewModel(app: Application) : AndroidViewModel(app) {
         cfg.favorites.addAll(favorites)
         cfg.history.clear()
         cfg.history.addAll(history)
-        store.saveConfig(cfg)
+        // Serialize now, write off the main thread so the UI never waits on disk.
+        val json = cfg.toJson().toString()
+        floss.appScope.launch { store.saveConfigJson(json) }
     }
 
     // ---------- header ----------

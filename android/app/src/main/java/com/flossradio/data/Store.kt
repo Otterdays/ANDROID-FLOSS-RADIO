@@ -37,7 +37,11 @@ class Store(context: Context) {
 
     @Synchronized
     fun saveConfig(cfg: Config) {
-        val text = cfg.toJson().toString()
+        saveConfigJson(cfg.toJson().toString())
+    }
+
+    @Synchronized
+    fun saveConfigJson(text: String) {
         // Only back up a file that still parses, so a broken config can't clobber the good one.
         val previous = readText(configFile)
         if (previous != null && runCatching { JSONObject(previous) }.isSuccess) {
