@@ -39,10 +39,12 @@ class PlaybackService : Service() {
             val intent = Intent(context, PlaybackService::class.java)
                 .putExtra(EXTRA_TITLE, title)
                 .putExtra(EXTRA_SUB, sub)
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                ContextCompat.startForegroundService(context, intent)
-            } else {
-                context.startService(intent)
+            runCatching {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                    ContextCompat.startForegroundService(context, intent)
+                } else {
+                    context.startService(intent)
+                }
             }
         }
 
