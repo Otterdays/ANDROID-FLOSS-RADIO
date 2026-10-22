@@ -1,0 +1,5 @@
+# Keep the wrapper scripts usable on every platform regardless of the
+# user's core.autocrlf setting: LF for the POSIX shell script, CRLF for the
+# Windows batch file.
+gradlew     text eol=lf
+gradlew.bat text eol=crlf
