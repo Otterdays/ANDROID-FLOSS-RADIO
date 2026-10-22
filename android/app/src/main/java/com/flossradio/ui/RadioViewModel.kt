@@ -20,6 +20,7 @@ import com.flossradio.data.Recorder
 import com.flossradio.data.Station
 import com.flossradio.player.PlaybackService
 import com.flossradio.player.PlayerSnapshot
+import com.flossradio.player.SpectrumTap
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
@@ -247,6 +248,11 @@ class RadioViewModel(app: Application) : AndroidViewModel(app) {
         }
 
     val existingGenres: List<String> get() = listOf("Any genre") + GENRES
+
+    /** PCM spectrum tap exposed for the visualizer. */
+    val spectrum: SpectrumTap get() = player.tap
+
+    val recordingsDir: String get() = store.recordingsDir.absolutePath
 
     val genreOptions: List<String>
         get() = listOf("All genres") + genres.map { "${it.first}  (${it.second})" }
