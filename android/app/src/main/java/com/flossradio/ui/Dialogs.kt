@@ -110,7 +110,7 @@ private fun RadiusDialog(vm: RadioViewModel) {
         },
         confirmButton = {
             TextButton(onClick = {
-                vm.setRadius(text.toIntOrNull() ?: RadioViewModel.DEFAULT_RADIUS)
+                vm.chooseRadius(text.toIntOrNull() ?: RadioViewModel.DEFAULT_RADIUS)
             }) { Text("OK") }
         },
         dismissButton = { TextButton(onClick = vm::dismissRadiusDialog) { Text("Cancel") } }

@@ -58,8 +58,8 @@ data class Station(
 
     val cityTitle: String
         get() {
-            val parts = city.rsplit(", ", limit = 2)
-            return if (parts.size == 2) "${parts[0].titleCased()}, ${parts[1]}" else city
+            val cut = city.lastIndexOf(", ")
+            return if (cut > 0) "${city.substring(0, cut).titleCased()}, ${city.substring(cut + 2)}" else city
         }
 
     fun toJson(): JSONObject = JSONObject().apply {

@@ -2,6 +2,7 @@ package com.flossradio.ui
 
 import androidx.compose.foundation.Canvas
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -26,7 +27,7 @@ import kotlin.math.min
 fun VisualizerBars(tap: SpectrumTap, modifier: Modifier = Modifier) {
     var level by remember { mutableStateOf(FloatArray(SpectrumTap.BARS)) }
 
-    androidx.compose.runtime.LaunchedEffect(Unit) {
+    LaunchedEffect(Unit) {
         while (true) {
             withFrameMillis {
                 val target = tap.target

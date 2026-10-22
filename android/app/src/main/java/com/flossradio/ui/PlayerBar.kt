@@ -112,7 +112,7 @@ fun PlayerBar(vm: RadioViewModel, modifier: Modifier = Modifier) {
             }
             Slider(
                 value = vm.volume.toFloat(),
-                onValueChange = { vm.setVolume(it.roundToInt()) },
+                onValueChange = { vm.onVolumeChange(it.roundToInt()) },
                 valueRange = 0f..100f,
                 modifier = Modifier.width(104.dp)
             )

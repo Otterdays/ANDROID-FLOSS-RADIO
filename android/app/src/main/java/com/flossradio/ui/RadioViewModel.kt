@@ -238,16 +238,12 @@ class RadioViewModel(app: Application) : AndroidViewModel(app) {
         exploreRows.filter { matches(it, query, null, "") }
     }
 
-    val visibleRecent: List<HistoryEntry> get() = history
-
     val subtitle: String
         get() {
             if (place.isBlank()) return "Local broadcast & open internet radio"
             val r = if (searchedRadius >= NATION) RadioCore.radiusText(searchedRadius) else RadioCore.radiusText(searchedRadius) + " radius"
             return "$place · $r"
         }
-
-    val existingGenres: List<String> get() = listOf("Any genre") + GENRES
 
     /** PCM spectrum tap exposed for the visualizer. */
     val spectrum: SpectrumTap get() = player.tap
@@ -316,7 +312,7 @@ class RadioViewModel(app: Application) : AndroidViewModel(app) {
         radius = parseRadius(text)
     }
 
-    fun setRadius(miles: Int) {
+    fun chooseRadius(miles: Int) {
         radius = miles.coerceIn(1, NATION)
         showRadiusDialog = false
     }
@@ -437,42 +433,42 @@ class RadioViewModel(app: Application) : AndroidViewModel(app) {
 
     // ---------- filters ----------
 
-    fun setFilter(value: String) {
+    fun onFilterChange(value: String) {
         filter = value
     }
 
-    fun setBandFilter(value: String) {
+    fun onBandChange(value: String) {
         bandFilter = value
     }
 
-    fun setGenre(value: String) {
+    fun onGenreChange(value: String) {
         genre = if (value == "All genres") "" else value.substringBefore("  (").trim()
     }
 
-    fun setSort(value: String) {
+    fun onSortChange(value: String) {
         sortMode = value
     }
 
-    fun setTab(index: Int) {
+    fun selectTab(index: Int) {
         tab = index
         saveCfg()
     }
 
     // ---------- explore ----------
 
-    fun setExploreText(value: String) {
+    fun onExploreTextChange(value: String) {
         exploreText = value
     }
 
-    fun setExploreTag(value: String) {
+    fun onExploreTagChange(value: String) {
         exploreTag = value
     }
 
-    fun setExploreCountry(code: String) {
+    fun onExploreCountryChange(code: String) {
         exploreCountry = code
     }
 
-    fun setExploreOrder(value: String) {
+    fun onExploreOrderChange(value: String) {
         exploreOrder = value
     }
 
@@ -563,6 +559,7 @@ class RadioViewModel(app: Application) : AndroidViewModel(app) {
         val row = now ?: return
         if (player.state.value.isPlaying) {
             player.stop()
+            PlaybackService.stop(context)
         } else {
             player.play(row.url)
         }
@@ -573,7 +570,7 @@ class RadioViewModel(app: Application) : AndroidViewModel(app) {
         PlaybackService.stop(context)
     }
 
-    fun setVolume(value: Int) {
+    fun onVolumeChange(value: Int) {
         volume = value.coerceIn(0, 100)
         fadeStart = 0
         player.setVolume(volume / 100f)

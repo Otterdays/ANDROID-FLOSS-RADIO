@@ -43,7 +43,7 @@ fun ExploreTab(vm: RadioViewModel, modifier: Modifier = Modifier) {
         ) {
             OutlinedTextField(
                 value = vm.exploreText,
-                onValueChange = vm::setExploreText,
+                onValueChange = vm::onExploreTextChange,
                 placeholder = { Text("Station name (blank = anything)…", fontSize = 13.sp) },
                 singleLine = true,
                 textStyle = androidx.compose.ui.text.TextStyle(fontSize = 14.sp),
@@ -65,11 +65,11 @@ fun ExploreTab(vm: RadioViewModel, modifier: Modifier = Modifier) {
             horizontalArrangement = Arrangement.spacedBy(6.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Picker(vm.exploreTag, listOf("Any genre") + RadioViewModel.GENRES) { vm.setExploreTag(it) }
+            Picker(vm.exploreTag, listOf("Any genre") + RadioViewModel.GENRES) { vm.onExploreTagChange(it) }
             Picker(currentCountry, countryNames) { name ->
-                vm.setExploreCountry(RadioViewModel.COUNTRIES.firstOrNull { it.first == name }?.second ?: "")
+                vm.onExploreCountryChange(RadioViewModel.COUNTRIES.firstOrNull { it.first == name }?.second ?: "")
             }
-            Picker(vm.exploreOrder, RadioCore.EXPLORE_ORDER.map { it.first }) { vm.setExploreOrder(it) }
+            Picker(vm.exploreOrder, RadioCore.EXPLORE_ORDER.map { it.first }) { vm.onExploreOrderChange(it) }
         }
 
         Row(

@@ -166,7 +166,7 @@ private fun RadarMap(
 
     var zoom by remember { mutableStateOf(1f) }
     var pan by remember { mutableStateOf(Offset.Zero) }
-    var size by remember { mutableStateOf(IntSize.Zero) }
+    var canvasSize by remember { mutableStateOf(IntSize.Zero) }
     var selected by remember { mutableStateOf<Pair<MapPoint, Offset>?>(null) }
 
     LaunchedEffect(resetKey) {
@@ -175,10 +175,10 @@ private fun RadarMap(
         selected = null
     }
 
-    LaunchedEffect(focus, size, radius) {
+    LaunchedEffect(focus, canvasSize, radius) {
         val row = focus ?: return@LaunchedEffect
-        if (size == IntSize.Zero || row.deg < 0) return@LaunchedEffect
-        val base = (min(size.width, size.height) / 2f - padPx) / radius
+        if (canvasSize == IntSize.Zero || row.deg < 0) return@LaunchedEffect
+        val base = (min(canvasSize.width, canvasSize.height) / 2f - padPx) / radius
         val targetZoom = maxOf(zoom, minOf(radius / max(row.miles.toFloat(), 1f) * 0.3f, 40f), 2f)
         val rad = Math.toRadians(row.deg)
         val x = sin(rad).toFloat() * row.miles.toFloat()
@@ -190,17 +190,17 @@ private fun RadarMap(
     }
 
     val layerState = layers.toMap()
-    val projected = remember(size, zoom, pan, points, layerState) {
-        if (size == IntSize.Zero) {
+    val projected = remember(canvasSize, zoom, pan, points, layerState) {
+        if (canvasSize == IntSize.Zero) {
             emptyList()
         } else {
-            val center = Offset(size.width / 2f, size.height / 2f) + pan
-            val scale = ((min(size.width, size.height) / 2f - padPx) / radius) * zoom
+            val center = Offset(canvasSize.width / 2f, canvasSize.height / 2f) + pan
+            val scale = ((min(canvasSize.width, canvasSize.height) / 2f - padPx) / radius) * zoom
             points.mapNotNull { point ->
                 if (layerState[point.layer] != true) return@mapNotNull null
                 val x = center.x + sin(point.angle).toFloat() * point.miles * scale
                 val y = center.y - cos(point.angle).toFloat() * point.miles * scale
-                if (x < -20f || y < -20f || x > size.width + 20f || y > size.height + 20f) null
+                if (x < -20f || y < -20f || x > canvasSize.width + 20f || y > canvasSize.height + 20f) null
                 else point to Offset(x, y)
             }
         }
@@ -211,7 +211,7 @@ private fun RadarMap(
             Modifier
                 .fillMaxSize()
                 .background(Color(0xFF13131B))
-                .onSizeChanged { size = it }
+                .onSizeChanged { canvasSize = it }
                 .pointerInput(projected) {
                     detectTapGestures(
                         onTap = { tap ->

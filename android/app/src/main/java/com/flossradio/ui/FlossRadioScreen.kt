@@ -179,7 +179,7 @@ private fun FilterBar(vm: RadioViewModel, share: (Intent) -> Unit) {
         ) {
             OutlinedTextField(
                 value = vm.filter,
-                onValueChange = vm::setFilter,
+                onValueChange = vm::onFilterChange,
                 placeholder = { Text("🔍  Search stations, cities, owners, genres…", fontSize = 12.sp) },
                 singleLine = true,
                 textStyle = TextStyle(fontSize = 14.sp),
@@ -200,13 +200,13 @@ private fun FilterBar(vm: RadioViewModel, share: (Intent) -> Unit) {
             verticalAlignment = Alignment.CenterVertically
         ) {
             if (vm.tab == 0) {
-                Picker(vm.bandFilter, RadioCore.BANDS.map { it.first }) { vm.setBandFilter(it) }
+                Picker(vm.bandFilter, RadioCore.BANDS.map { it.first }) { vm.onBandChange(it) }
             }
             if (vm.tab == 1) {
-                Picker(currentGenre, vm.genreOptions) { vm.setGenre(it) }
+                Picker(currentGenre, vm.genreOptions) { vm.onGenreChange(it) }
             }
             if (vm.tab != 4) {
-                Picker(vm.sortMode, RadioViewModel.SORTS) { vm.setSort(it) }
+                Picker(vm.sortMode, RadioViewModel.SORTS) { vm.onSortChange(it) }
             }
         }
     }
@@ -224,7 +224,7 @@ private fun TabsBar(vm: RadioViewModel) {
         vm.tabTitles.forEachIndexed { index, title ->
             Tab(
                 selected = vm.tab == index,
-                onClick = { vm.setTab(index) },
+                onClick = { vm.selectTab(index) },
                 selectedContentColor = Color.White,
                 unselectedContentColor = Muted,
                 text = {
