@@ -34,7 +34,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent / "ytmp3"))
 from gui import YtPanel  # YouTube -> audio tab
 from library import LibraryPanel
 
-DEFAULT_ZIP = "08081"
+DEFAULT_ZIP = "10001"
 DEFAULT_RADIUS = 100
 NATION = core.NATIONWIDE
 RADII = [10, 25, 50, 75, 100, 150, 200, 300, 500, 750, 1000, 1500, 2500, NATION]

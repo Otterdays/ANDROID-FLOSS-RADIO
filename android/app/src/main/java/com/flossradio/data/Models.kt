@@ -182,7 +182,7 @@ data class Alarm(
 
 /** Everything that survives an app restart (the Python config.json). */
 data class Config(
-    var zip: String = "08081",
+    var zip: String = "10001",
     var radius: Int = 100,
     var volume: Int = 70,
     var tab: Int = 0,

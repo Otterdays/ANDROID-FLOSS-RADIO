@@ -1,0 +1,85 @@
+/* A 1960s Italian radio: a coloured plastic shell, a black glass dial, a perforated speaker. */
+:root {
+  color-scheme: light dark;
+  --shell: #c92f1b;
+  --shell-deep: #a92413;
+  --shell-ink: #fff;
+  --accent: light-dark(#c12a16, #ff6a4d);
+  --paper: light-dark(#fbfaf8, #1c1a19);
+  --raised: light-dark(#ffffff, #262322);
+  --ink: light-dark(#1b1817, #f1ece4);
+  --soft: light-dark(#665f5a, #a89f97);
+  --line: light-dark(#e3dfd9, #35302e);
+  --hover: light-dark(#f1eeea, #2a2625);
+  --land: light-dark(#ece8e2, #2b2725);
+  --water: light-dark(#fbfaf8, #1c1a19);
+  --border: light-dark(#c9c2ba, #4a4340);
+  --glass: #161312;
+  --glass-ink: #f3ecdf;
+  --glass-soft: #a39a8e;
+  --needle: #ff5a3c;
+  word-spacing: 0.07em;
+  font: 15px/1.4 'Archivo Variable', 'Segoe UI', sans-serif;
+}
+:root[data-theme='light'] { color-scheme: light; }
+:root[data-theme='dark'] { color-scheme: dark; }
+:root[data-shell='cobalt'] { --shell: #1d4fc4; --shell-deep: #163f9f; --accent: light-dark(#1d4fc4, #86a8ff); --needle: #6f9bff; }
+:root[data-shell='ivory'] { --shell: #e9e2d2; --shell-deep: #d8cfbb; --shell-ink: #231f1a; --accent: light-dark(#9a4a00, #f0b26b); --needle: #ff9d3c; }
+:root[data-shell='black'] { --shell: #2b2928; --shell-deep: #1d1b1a; --accent: light-dark(#b32512, #ff6a4d); }
+
+* { box-sizing: border-box; min-width: 0; }
+html, body, #app { height: 100%; margin: 0; overflow: hidden; }
+body { background: var(--paper); color: var(--ink); user-select: none; -webkit-user-select: none; }
+h1, h2, h3, p, ul, ol { margin: 0; padding: 0; }
+ul, ol { list-style: none; }
+button, input, select { font: inherit; color: inherit; }
+button { border: 0; background: none; padding: 0; cursor: pointer; }
+button:disabled { opacity: 0.4; cursor: default; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.shell :focus-visible { outline-color: var(--shell-ink); }
+.glass :focus-visible { outline-color: var(--glass-ink); }
+svg { display: block; }
+.clip { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.soft { color: var(--soft); }
+.num { font-variant-numeric: tabular-nums; }
+.grow { flex: 1; }
+
+.btn { height: 36px; padding: 0 14px; border-radius: 8px; background: var(--raised); border: 1px solid var(--line); font-weight: 550; white-space: nowrap; }
+.btn:hover:not(:disabled) { background: var(--hover); }
+.btn.main { background: var(--shell); border-color: var(--shell); color: var(--shell-ink); }
+.btn.main:hover:not(:disabled) { background: var(--shell-deep); }
+.icon { width: 36px; height: 36px; border-radius: 8px; display: inline-grid; place-items: center; flex: none; }
+.icon:hover:not(:disabled) { background: color-mix(in srgb, currentColor 12%, transparent); }
+.icon.on { color: var(--accent); }
+.glass .icon.on { color: var(--needle); }
+.field { height: 36px; padding: 0 11px; border-radius: 8px; border: 1px solid var(--line); background: var(--raised); user-select: text; -webkit-user-select: text; }
+select.field { padding-right: 6px; }
+select option { background: var(--raised); color: var(--ink); }
+.link { color: var(--accent); font-weight: 600; text-decoration: underline; text-underline-offset: 3px; }
+.link:hover { text-decoration-thickness: 2px; }
+
+.bar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding: 12px 20px; }
+.empty { margin: auto; padding: 32px 24px; max-width: 440px; text-align: center; display: grid; gap: 10px; justify-items: center; }
+.empty h2 { font-size: 21px; font-weight: 700; font-stretch: 110%; line-height: 1.2; text-wrap: balance; }
+.empty p { color: var(--soft); text-wrap: pretty; }
+
+.split { height: 100%; display: grid; grid-template-rows: minmax(0, 1fr); grid-template-columns: minmax(400px, 1fr) minmax(0, 1fr); }
+.pane { display: flex; flex-direction: column; min-height: 0; }
+.split .mapside { border-left: 1px solid var(--line); position: relative; }
+@media (max-width: 900px) {
+  .split { grid-template-columns: 1fr; }
+  .split .mapside { display: none; }
+}
+
+dialog { border: 0; border-radius: 16px; padding: 24px; width: min(460px, calc(100vw - 40px)); max-height: calc(100vh - 40px); background: var(--raised); color: var(--ink); box-shadow: 0 20px 60px #0006; }
+dialog::backdrop { background: #0007; }
+dialog h2 { font-size: 20px; font-weight: 700; font-stretch: 110%; margin-bottom: 16px; }
+dialog h3 { font-size: 15px; font-weight: 650; margin: 20px 0 8px; }
+.row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.check { display: flex; gap: 10px; align-items: center; cursor: pointer; }
+input[type='checkbox'] { width: 18px; height: 18px; accent-color: var(--accent); margin: 0; }
+.foot { display: flex; justify-content: flex-end; gap: 8px; margin-top: 24px; }
+
+::-webkit-scrollbar { width: 12px; height: 12px; }
+::-webkit-scrollbar-thumb { background: var(--border); border: 3px solid var(--paper); border-radius: 8px; }
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }

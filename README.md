@@ -1,6 +1,6 @@
 # FLOSS Radio
 
-FLOSS Radio is a radio player for discovering and listening to local broadcast stations and internet radio. The repository contains two app builds: a Windows desktop app and an Android app.
+FLOSS Radio is a radio player for discovering and listening to local broadcast stations and internet radio. The repository contains three app builds: the Windows desktop app (version 2, in `desktop/`), the original Python desktop app, and an Android app.
 
 Enter a US ZIP code to find nearby licensed AM, FM, low-power FM, and translator stations alongside internet streams. Explore streams worldwide by station, genre, country, or popularity, then listen in the built-in player.
 
@@ -16,11 +16,35 @@ Enter a US ZIP code to find nearby licensed AM, FM, low-power FM, and translator
 
 - Play stations in the app, save favorites, and revisit recent listening.
 - Record streams, set a sleep timer or wake-up alarm, and export station or history lists as CSV.
-- On Windows, manage a local music library and use the optional YouTube → MP3 downloader.
+- On Windows, play your local music library. The original Python app also has the optional YouTube → MP3 downloader, which version 2 does not include.
+
+### New in desktop version 2
+
+- A working FM/AM dial for your area: drag the needle, click a station, or seek with the arrow keys.
+- Streams start in about a second, reconnect when they drop, and fall back to a station's other streams.
+- Search by ZIP code or by city and state, on a real map that works offline.
+- Presets on keys 1 to 8, light and dark themes, and four radio colours.
+- Keeps working when the FCC service is down, using saved or bundled station data (Settings shows its date).
+
+Keyboard: Space plays or stops, ← and → seek, 1 to 8 play presets, M mutes, / or Ctrl+F filters.
 
 ## Install and run
 
-### Windows desktop app
+### Windows desktop app (version 2)
+
+Needs [Node.js](https://nodejs.org) 22 or newer, [Rust](https://rustup.rs) with the Visual Studio C++ build tools, and the WebView2 runtime that Windows 11 includes.
+
+```bat
+cd desktop
+npm install
+npm run exe
+```
+
+This creates `desktop\src-tauri\target\release\floss-radio.exe`, a single file you can copy anywhere. Use `npm start` for a development build, `npm test` for the tests, `npm run check` for type checks, and `npm run installer` for a setup program.
+
+On first run, version 2 copies your location, favorites, history and alarm from the Python app and leaves its settings unchanged.
+
+### Original Python desktop app
 
 1. Install Python 3.10 or newer and ensure `python` and `pip` are on your PATH.
 2. From the project folder, run:
@@ -51,10 +75,11 @@ The app needs internet access to look up stations and play streams. Android may 
 
 ## Technical notes
 
-- **Windows desktop:** Python, PySide6, NumPy, and yt-dlp; launched from `floss_radio.py`.
+- **Windows desktop, version 2:** Rust and Tauri 2 for the window, station data and audio; Svelte 5 and TypeScript for the interface. The window loads its interface from a server on `127.0.0.1` behind a random address. That server also relays each stream, which is how song titles, recording and the spectrum work from one connection.
+- **Original Windows desktop:** Python, PySide6, NumPy, and yt-dlp; launched from `floss_radio.py`.
 - **Android:** Kotlin, Jetpack Compose, AndroidX Media3, and OkHttp; application ID `com.flossradio`.
 - **Station data:** US broadcast station records from the FCC; internet streams from Radio Browser. ZIP coordinates use Zippopotam.us with OpenStreetMap Nominatim as a fallback.
-- **Local data:** Station data caches are refreshed after 24 hours. Android saves preferences, favorites, and history in app storage; Windows stores its configuration and caches under `%APPDATA%\FLOSS Radio`.
+- **Local data:** Station data caches are refreshed after 24 hours. Android saves preferences, favorites, and history in app storage; both Windows apps use `%APPDATA%\FLOSS Radio` (`state.json` for version 2, `config.json` for the Python app) and share the station caches there.
 - **Android build:** Gradle wrapper, Java 17 compatibility, minimum Android API 24, compile/target API 35.
-- **Repository layout:** Android source is in `android/`; the Windows app and shared radio lookup code are `floss_radio.py` and `radio_core.py`; the optional audio downloader is in `ytmp3/`.
+- **Repository layout:** Android source is in `android/`; version 2 of the Windows app is in `desktop/`; the original Windows app is `floss_radio.py` and `radio_core.py`; the optional audio downloader is in `ytmp3/`.
 

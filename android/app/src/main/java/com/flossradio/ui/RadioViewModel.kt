@@ -46,7 +46,7 @@ class RadioViewModel(app: Application) : AndroidViewModel(app) {
 
     companion object {
         const val HISTORY_MAX = 400
-        const val DEFAULT_ZIP = "08081"
+        const val DEFAULT_ZIP = "10001"
         const val DEFAULT_RADIUS = 100
         const val NATION = RadioCore.NATIONWIDE
 
