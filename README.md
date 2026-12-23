@@ -83,3 +83,6 @@ The app needs internet access to look up stations and play streams. Android may 
 - **Android build:** Gradle wrapper, Java 17 compatibility, minimum Android API 24, compile/target API 35.
 - **Repository layout:** Android source is in `android/`; version 2 of the Windows app is in `desktop/`; the original Windows app is `floss_radio.py` and `radio_core.py`; the optional audio downloader is in `ytmp3/`.
 
+## License
+
+FLOSS Radio is free software under the [GNU General Public License v3.0](LICENSE). Station data and third-party libraries keep their own terms.
