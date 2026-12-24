@@ -38,9 +38,9 @@
             {#if on && player.active}<Icon name="stop" />{:else if cast}{freqOf(cast)}{:else}<Icon name="play" />{/if}
           </span>
           <span class="text">
-            <span class="clip name">{cast ? cast.call : net?.name}{#if cast && cast.type !== 'FM'}<small>{BANDS[cast.type]}</small>{/if}</span>
+            <span class="clip name">{cast ? cast.call : net?.name}{#if cast}<small>{[cast.brand, cast.type === 'FM' ? '' : BANDS[cast.type]].filter(Boolean).join(' · ')}</small>{/if}</span>
             <span class="clip soft">
-              {#if cast}{titleCase(cast.city)}{canPlay(cast) ? '' : ' · not listed online'}{:else if net}{tags(net.tags) || [net.state, net.country].filter(Boolean).join(', ') || 'Internet radio'}{/if}
+              {#if cast}{titleCase(cast.city)}{cast.relays ? ` · repeats ${cast.relays}` : canPlay(cast) ? '' : ' · no stream found'}{:else if net}{tags(net.tags) || [net.state, net.country].filter(Boolean).join(', ') || 'Internet radio'}{/if}
             </span>
           </span>
           <span class="side num soft">

@@ -29,6 +29,10 @@ export interface Broadcast {
   miles: number | null;
   dir: string;
   signal: number;
+  /** What the station calls itself, such as "Power 99". */
+  brand?: string;
+  /** The station or network whose stream this repeater carries. */
+  relays?: string;
   /** Streams known to carry this station, best first. */
   online: Stream[];
 }

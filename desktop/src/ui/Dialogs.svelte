@@ -55,13 +55,14 @@
     <option value="system">Match Windows</option><option value="light">Light</option><option value="dark">Dark</option>
   </select>
   <label class="check" style="margin-top:14px"><input type="checkbox" bind:checked={store.settings.spectrum} onchange={() => store.save()} /> Light the speaker grille with the music</label>
+  <label class="check" style="margin-top:8px"><input type="checkbox" bind:checked={store.settings.static} onchange={() => store.save()} /> Static between stations while tuning</label>
   <h3>Window</h3>
   <label class="check"><input type="checkbox" bind:checked={store.settings.closeToTray} onchange={() => store.save()} /> Keep playing in the tray when I close the window</label>
   <h3>Station data</h3>
-  <p class="soft">US broadcast list from {age || 'the FCC'}. Lists update daily when the sources are available.</p>
+  <p class="soft">US broadcast list from {age || 'the FCC'}. Station lists update daily when the sources are available.</p>
   <div class="row" style="margin-top:10px"><button class="btn" disabled={store.refreshing} onclick={() => store.refresh(true)}>{store.refreshing ? 'Updating…' : 'Update now'}</button></div>
   <p role="status">{store.refreshNote}</p>
-  <p class="soft credit">Stations come from the FCC and
+  <p class="soft credit">Stations come from the FCC, iHeart’s station directory and
     <button class="link" onclick={() => api.open('https://www.radio-browser.info/')}>Radio Browser</button>. Places come from Zippopotam.us and OpenStreetMap.</p>
   <div class="foot"><button class="btn main" onclick={() => settings.close()}>Done</button></div>
 </dialog>

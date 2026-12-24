@@ -21,6 +21,7 @@ const defaults = {
   closeToTray: false,
   library: '',
   playableOnly: true,
+  static: true,
   spectrum: !matchMedia('(prefers-reduced-motion: reduce)').matches,
   view: 'near' as View,
   alarm: { on: false, time: '07:00', item: null, fired: '' } as Alarm,
@@ -51,6 +52,8 @@ class Store {
 
   area = $state.raw<Area | null>(null);
   searching = $state(false);
+  /** Stations still being checked for a stream. */
+  checking = $state(0);
   searchError = $state('');
   refreshing = $state(false);
   refreshNote = $state('');
@@ -138,6 +141,7 @@ class Store {
 
   async search() {
     const id = ++this.#searchId;
+    this.checking = 0;
     this.searching = true;
     this.searchError = '';
     try {
@@ -147,10 +151,33 @@ class Store {
       this.dataTime = a.updated;
       if (a.warnings.length) this.say(a.warnings.join('. '));
       this.save();
+      this.#discover(id);
     } catch (e) {
       if (id === this.#searchId) this.searchError = (e as Error).message;
     } finally {
       if (id === this.#searchId) this.searching = false;
+    }
+  }
+
+  /** Fill in the dial: look for streams the lists missed, strongest stations first. */
+  async #discover(id: number) {
+    const silent = this.area!.broadcast.filter((b) => (b.type === 'FM' || b.type === 'AM') && (!b.online.length || b.relays));
+    const queue = silent.sort((a, b) => b.signal - a.signal).slice(0, 200);
+    let found = 0;
+    try {
+      for (let i = 0; i < queue.length; i += 20) {
+        this.checking = queue.length - i;
+        found += Object.keys(await api.discover(queue.slice(i, i + 20))).length;
+        if (id !== this.#searchId) return;
+      }
+      if (!found) return;
+      // Search again rather than patch: a new stream can also reach that station's repeaters.
+      const a = await api.search(this.settings.place.trim(), this.settings.miles);
+      if (id === this.#searchId) this.area = a;
+    } catch {
+      // The stations already listed still work.
+    } finally {
+      if (id === this.#searchId) this.checking = 0;
     }
   }
 

@@ -148,13 +148,19 @@ fn parse_title(meta: &[u8]) -> Option<String> {
     Some(clean_title(&rest[..end]))
 }
 
-/// iHeart stations send `Artist - text="Title" song_spot="M" ...`; anything but a song is an ad or a promo.
+/// iHeart stations send `Artist - text="Title" song_spot="M" ...` or `title="Title",artist="Artist",url="song_spot=...`.
+/// Anything marked as other than a song is an ad or a promo, and some ads are only an encoded address.
 fn clean_title(raw: &str) -> String {
     let tidy = |s: &str| s.trim_matches([' ', '-', '\0', '~']).to_string();
-    let Some((artist, rest)) = raw.split_once("text=\"") else { return tidy(raw) };
-    if rest.contains("song_spot=\"") && !rest.contains("song_spot=\"M\"") && !rest.contains("song_spot=\"F\"") {
+    let field = |key: &str| raw.split_once(key).map(|(_, r)| r.split(['"']).next().unwrap_or("").trim());
+    let spot = raw.contains("song_spot=\"") && !raw.contains("song_spot=\"M\"") && !raw.contains("song_spot=\"F\"");
+    if spot || raw.split_whitespace().any(|w| w.len() > 60) && !raw.contains("=\"") {
         return String::new();
     }
+    if raw.trim_start().starts_with("title=\"") {
+        return tidy(&format!("{} - {}", field("artist=\"").unwrap_or(""), field("title=\"").unwrap_or("")));
+    }
+    let Some((artist, rest)) = raw.split_once("text=\"") else { return tidy(raw) };
     tidy(&format!("{} - {}", tidy(artist), rest.split("\" ").next().unwrap_or("").trim_end_matches('"')))
 }
 
@@ -432,6 +438,9 @@ mod tests {
     fn titles_lose_ad_tracking() {
         assert_eq!(clean_title(r#"LUMIDEE - text="Never Leave You" song_spot="M" length="00:03:03""#), "LUMIDEE - Never Leave You");
         assert_eq!(clean_title(r#" - text="Spot Block End" song_spot="T" length="00:00:00""#), "");
+        assert_eq!(clean_title(r#"title="All The Way Up",artist="FAT JOE / REMY MA",url="song_spot="F" MediaBaseId="0" length="00:03:11"""#), "FAT JOE / REMY MA - All The Way Up");
+        assert_eq!(clean_title(r#"title="Buy now",artist="",url="song_spot="T" length="00:00:30"""#), "");
+        assert_eq!(clean_title("adCon - aHR0cHM6Ly9uMjhhLWUyLnJldm1hLmlocmhscy5jb20vY2FjaGUvdmFzdC8yMDhmODM3NS1hMTJl"), "");
         assert_eq!(clean_title(" Artist - Song - "), "Artist - Song");
     }
 

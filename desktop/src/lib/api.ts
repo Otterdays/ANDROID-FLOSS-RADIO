@@ -32,10 +32,12 @@ export const api = {
   async search(q: string, miles: number): Promise<Area> {
     const r = await call<any>(`search?${qs({ q, miles })}`);
     const all = streams(r.streams);
-    const broadcast: Broadcast[] = r.broadcast.map((b: any) => ({ ...b, kind: 'broadcast', online: b.streams.map((i: number) => all[i]) }));
+    const broadcast: Broadcast[] = r.broadcast.map((b: any) => ({ ...b, kind: 'broadcast', online: streams(b.streams) }));
     return { ...r, streams: all, broadcast, updated: r.broadcast_updated };
   },
-  lookup: async (c: string) => streams(await call<Stream[]>(`lookup?${qs({ call: c })}`)),
+  lookup: async (b: Broadcast) => streams(await call<Stream[]>(`lookup?${qs({ call: b.call, band: b.type, owner: b.owner })}`)),
+  /** Ask the streaming networks about stations no list has. */
+  discover: (rows: Broadcast[]) => call<Record<string, Stream>>('discover', 'POST', rows.map((b) => [b.call, b.type, b.owner])),
   explore: async (q: Record<string, string | number>) => streams(await call<Stream[]>(`explore?${qs(q)}`)),
   countries: () => call<{ name: string; iso_3166_1: string; stationcount: number }[]>('countries'),
   refresh: (force: boolean) =>

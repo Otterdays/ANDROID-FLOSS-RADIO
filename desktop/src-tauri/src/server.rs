@@ -127,7 +127,12 @@ async fn search(State(app): S, Query(q): Q) -> Result<Response, Fail> {
 }
 
 async fn lookup(State(app): S, Query(q): Q) -> Result<Response, Fail> {
-    Ok(Json(app.stations.lookup(arg(&q, "call")).await?).into_response())
+    Ok(Json(app.stations.lookup(arg(&q, "call"), arg(&q, "band"), arg(&q, "owner")).await?).into_response())
+}
+
+async fn discover(State(app): S, Json(mut wanted): Json<Vec<(String, String, String)>>) -> Response {
+    wanted.truncate(40);
+    Json(app.stations.discover(wanted).await).into_response()
 }
 
 async fn explore(State(app): S, Query(q): Q) -> Result<Response, Fail> {
@@ -142,9 +147,9 @@ async fn countries(State(app): S) -> Result<Response, Fail> {
 /// Refresh stale station lists; `force` refreshes them regardless.
 async fn refresh(State(app): S, Query(q): Q) -> Response {
     let force = q.contains_key("force");
-    let (b, s) = tokio::join!(app.stations.refresh_broadcast(force), app.stations.refresh_streams(force));
+    let (b, s, d) = tokio::join!(app.stations.refresh_broadcast(force), app.stations.refresh_streams(force), app.stations.refresh_list(force));
     let time = app.stations.broadcast().await.map_or(0, |b| b.1);
-    let errors: Vec<_> = [b.as_ref().err(), s.as_ref().err()].into_iter().flatten().collect();
+    let errors: Vec<_> = [b.as_ref().err(), s.as_ref().err(), d.as_ref().err()].into_iter().flatten().collect();
     Json(json!({ "broadcast": b.as_ref().ok(), "streams": s.as_ref().ok(), "errors": errors, "broadcastUpdated": time })).into_response()
 }
 
@@ -278,6 +283,7 @@ pub fn router(app: Arc<App>, token: &str) -> Router {
         .route("/api/state", get(|State(a): S| async move { Json(a.state.lock().unwrap().clone()) }).put(put_state))
         .route("/api/search", get(search))
         .route("/api/lookup", get(lookup))
+        .route("/api/discover", post(discover))
         .route("/api/explore", get(explore))
         .route("/api/countries", get(countries))
         .route("/api/refresh", post(refresh))

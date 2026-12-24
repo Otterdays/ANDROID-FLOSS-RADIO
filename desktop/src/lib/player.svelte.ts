@@ -93,7 +93,7 @@ class Player {
       options = choice ? [choice, ...item.online.filter((s) => s !== choice)] : item.online;
       if (!options.length) {
         store.say(`Looking for ${item.call} online…`);
-        options = await api.lookup(item.call).catch(() => []);
+        options = await api.lookup(item).catch(() => []);
         if (request !== this.#request) return;
         if (!options.length) {
           const q = `${item.call} ${item.freq} ${item.city} listen live`;
@@ -243,6 +243,27 @@ class Player {
     this.status = 'error';
     this.message = reason || 'This station isn’t playing right now';
     this.#announce();
+  }
+
+  #noise: { gain: GainNode } | null = null;
+  /** Hiss between stations while the needle moves. */
+  hiss(on: boolean) {
+    if (!store.settings.static || (!on && !this.#noise)) return;
+    this.#connectAudio();
+    const ctx = this.#ctx!;
+    if (!this.#noise) {
+      const buffer = ctx.createBuffer(1, ctx.sampleRate * 2, ctx.sampleRate);
+      const data = buffer.getChannelData(0);
+      for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1;
+      const source = new AudioBufferSourceNode(ctx, { buffer, loop: true });
+      const gain = new GainNode(ctx, { gain: 0 });
+      source.connect(new BiquadFilterNode(ctx, { type: 'bandpass', frequency: 2400, Q: 0.4 })).connect(gain).connect(ctx.destination);
+      source.start();
+      this.#noise = { gain };
+    }
+    ctx.resume();
+    const level = on && !this.muted ? 0.12 * (store.settings.volume / 100) ** 2 : 0;
+    this.#noise.gain.gain.setTargetAtTime(level, ctx.currentTime, 0.05);
   }
 
   async #playHls(sid: number) {

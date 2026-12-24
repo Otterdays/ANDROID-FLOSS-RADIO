@@ -21,6 +21,8 @@ Enter a US ZIP code to find nearby licensed AM, FM, low-power FM, and translator
 ### New in desktop version 2
 
 - A working FM/AM dial for your area: drag the needle, click a station, or seek with the arrow keys.
+- Most licensed FM stations near a city are playable. Streams are matched by call sign and frequency, and stations missing from the lists are checked directly.
+- Stations play as the needle passes them. Scan, scroll, type a frequency, or step through stations that share one.
 - Streams start in about a second, reconnect when they drop, and fall back to a station's other streams.
 - Search by ZIP code or by city and state, on a real map that works offline.
 - Presets on keys 1 to 8, light and dark themes, and four radio colours.
@@ -78,7 +80,7 @@ The app needs internet access to look up stations and play streams. Android may 
 - **Windows desktop, version 2:** Rust and Tauri 2 for the window, station data and audio; Svelte 5 and TypeScript for the interface. The window loads its interface from a server on `127.0.0.1` behind a random address. That server also relays each stream, which is how song titles, recording and the spectrum work from one connection.
 - **Original Windows desktop:** Python, PySide6, NumPy, and yt-dlp; launched from `floss_radio.py`.
 - **Android:** Kotlin, Jetpack Compose, AndroidX Media3, and OkHttp; application ID `com.flossradio`.
-- **Station data:** US broadcast station records from the FCC; internet streams from Radio Browser. ZIP coordinates use Zippopotam.us with OpenStreetMap Nominatim as a fallback.
+- **Station data:** US broadcast station records from the FCC; internet streams from Radio Browser. Version 2 also uses iHeart's public station directory (unofficial, so it could change) and the call-sign addresses of the Triton Digital and AmperWave networks. ZIP coordinates use Zippopotam.us with OpenStreetMap Nominatim as a fallback.
 - **Local data:** Station data caches are refreshed after 24 hours. Android saves preferences, favorites, and history in app storage; both Windows apps use `%APPDATA%\FLOSS Radio` (`state.json` for version 2, `config.json` for the Python app) and share the station caches there.
 - **Android build:** Gradle wrapper, Java 17 compatibility, minimum Android API 24, compile/target API 35.
 - **Repository layout:** Android source is in `android/`; version 2 of the Windows app is in `desktop/`; the original Windows app is `floss_radio.py` and `radio_core.py`; the optional audio downloader is in `ytmp3/`.

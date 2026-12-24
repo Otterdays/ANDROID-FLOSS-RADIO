@@ -1,4 +1,6 @@
 //! Station data: FCC broadcast licences, Radio Browser streams, and matching the two.
+use crate::directory::{self, Listed, Probe};
+use futures_util::StreamExt;
 use regex::Regex;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -58,7 +60,7 @@ pub struct RbStation {
     pub countrycode: Option<String>,
 }
 
-#[derive(Clone, Serialize)]
+#[derive(Clone, Default, Serialize)]
 pub struct Stream {
     pub name: String,
     pub url: String,
@@ -84,7 +86,12 @@ pub struct Placed {
     pub dir: &'static str,
     /// Rough relative reception in dB (power against distance), for ranking only.
     pub signal: f64,
-    pub streams: Vec<usize>,
+    /// Best first.
+    pub streams: Vec<Stream>,
+    /// What the station calls itself, such as "Power 99".
+    pub brand: String,
+    /// Set when the stream belongs to the station or network this one repeats.
+    pub relays: String,
 }
 
 #[derive(Serialize)]
@@ -111,6 +118,11 @@ pub struct Stations {
     fcc: Mutex<Option<Cached<Broadcast>>>,
     rb: Mutex<Option<Cached<RbStation>>>,
     hosts: Mutex<Vec<String>>,
+    list: Mutex<Option<Cached<Listed>>>,
+    probes: Mutex<Option<HashMap<String, Probe>>>,
+    list_refresh: Mutex<u64>,
+    /// The last place looked up: a search repeats when new streams turn up.
+    located: Mutex<Option<(String, (f64, f64, String, String))>>,
     fcc_refresh: Mutex<u64>,
     rb_refresh: Mutex<u64>,
 }
@@ -213,6 +225,8 @@ fn place(rows: &[Broadcast], lat: f64, lon: f64, miles: f64) -> Vec<Placed> {
                 dir: compass(lat, lon, s.lat, s.lon),
                 signal: round(10.0 * s.power.max(0.001).log10() - 20.0 * d.max(1.0).log10(), 1),
                 streams: vec![],
+                brand: String::new(),
+                relays: String::new(),
                 station: s.clone(),
             })
         })
@@ -278,12 +292,79 @@ fn match_streams(all: &[RbStation], lat: f64, lon: f64, miles: f64, fcc: &mut [P
     hits.retain(|(r, _)| {
         !urls.contains(&r.url) && names.insert((r.name.to_lowercase(), r.codec.clone(), r.bitrate)) && urls.insert(r.url.clone())
     });
-    for (i, (_, station)) in hits.iter().enumerate() {
+    for (stream, station) in &hits {
         if let Some(b) = station {
-            fcc[*b].streams.push(i);
+            fcc[*b].streams.push(stream.clone());
         }
     }
     hits.into_iter().map(|h| h.0).collect()
+}
+
+fn probe_key(call: &str, band: &str) -> String {
+    format!("{}|{band}", call.split('-').next().unwrap_or(call))
+}
+
+/// Add the streams that Radio Browser doesn't have. Side channels go in with the internet streams.
+fn add_directory(fcc: &mut [Placed], streams: &mut Vec<Stream>, list: &[Listed], probes: &HashMap<String, Probe>) {
+    let mut by_call: HashMap<&str, Vec<&Listed>> = HashMap::new();
+    for l in list {
+        by_call.entry(&l.call).or_default().push(l);
+    }
+    let mut side: HashSet<String> = HashSet::new();
+    for p in fcc.iter_mut() {
+        let base = p.station.call.split('-').next().unwrap_or("").to_string();
+        for l in by_call.get(base.as_str()).into_iter().flatten().filter(|l| l.is_for(&p.station)) {
+            let mut s = l.stream(&p.station);
+            s.miles = Some(p.miles);
+            if !l.sub.is_empty() {
+                if side.insert(s.url.clone()) {
+                    streams.push(s);
+                }
+                continue;
+            }
+            if p.brand.is_empty() {
+                p.brand = l.name.clone();
+            }
+            if p.streams.iter().all(|o| o.url != s.url) {
+                p.streams.insert(0, s); // an exact match beats one found by name
+            }
+        }
+        if let Some(s) = probes.get(&probe_key(&base, &p.station.kind)).and_then(|f| f.stream(&p.station.call)) {
+            if p.streams.iter().all(|o| o.url != s.url) {
+                p.streams.push(s);
+            }
+        }
+    }
+}
+
+/// Give silent repeaters the stream of the station or network they carry.
+fn add_relays(fcc: &mut [Placed], everything: &[RbStation]) {
+    let mut parents: HashMap<String, Vec<(f64, f64, String, Vec<Stream>)>> = HashMap::new();
+    for p in fcc.iter().filter(|p| !p.streams.is_empty() && directory::may_relay(&p.station)) {
+        parents.entry(p.station.owner.clone()).or_default().push((p.station.lat, p.station.lon, p.station.call.clone(), p.streams.clone()));
+    }
+    let mut programs: HashMap<&str, Vec<Stream>> = HashMap::new();
+    for p in fcc.iter_mut().filter(|p| p.streams.is_empty()) {
+        if let Some((label, names)) = directory::network(&p.station.owner) {
+            let found = programs.entry(label).or_insert_with(|| {
+                names
+                    .iter()
+                    .filter_map(|n| {
+                        let named = |s: &&RbStation| s.name.as_deref().is_some_and(|x| x.trim().to_lowercase() == *n);
+                        everything.iter().filter(named).max_by_key(|s| s.votes).and_then(|s| to_stream(s, "network", None))
+                    })
+                    .collect()
+            });
+            if !found.is_empty() {
+                (p.streams, p.relays) = (found.clone(), label.into());
+            }
+        } else if directory::may_relay(&p.station) {
+            let near = parents.get(&p.station.owner).into_iter().flatten().map(|o| (miles_between(p.station.lat, p.station.lon, o.0, o.1), o));
+            if let Some((_, o)) = near.filter(|n| n.0 < 200.0).min_by(|a, b| a.0.total_cmp(&b.0)) {
+                (p.streams, p.relays) = (o.3.clone(), o.2.clone());
+            }
+        }
+    }
 }
 
 impl Stations {
@@ -297,6 +378,10 @@ impl Stations {
             fcc: Mutex::new(None),
             rb: Mutex::new(None),
             hosts: Mutex::new(vec![]),
+            list: Mutex::new(None),
+            probes: Mutex::new(None),
+            list_refresh: Mutex::new(0),
+            located: Mutex::new(None),
             fcc_refresh: Mutex::new(0),
             rb_refresh: Mutex::new(0),
         }
@@ -399,6 +484,73 @@ impl Stations {
         Ok(n)
     }
 
+    /// The station directory; empty when it has never been downloaded and can't be now.
+    async fn list(&self) -> Arc<Vec<Listed>> {
+        {
+            let mut slot = self.list.lock().await;
+            if slot.is_none() {
+                *slot = self.read_cache("us_directory.json");
+            }
+            if let Some(c) = slot.as_ref() {
+                return c.rows.clone();
+            }
+        }
+        let _ = self.refresh_list(false).await;
+        self.list.lock().await.as_ref().map(|c| c.rows.clone()).unwrap_or_default()
+    }
+
+    pub async fn refresh_list(&self, force: bool) -> Res<usize> {
+        let mut last_try = self.list_refresh.lock().await;
+        if !force {
+            let mut slot = self.list.lock().await;
+            if slot.is_none() {
+                *slot = self.read_cache("us_directory.json");
+            }
+            if slot.as_ref().is_some_and(|c| now().saturating_sub(c.time) < MAX_AGE) || now().saturating_sub(*last_try) < 3600 {
+                return Ok(slot.as_ref().map_or(0, |c| c.rows.len()));
+            }
+        }
+        *last_try = now();
+        let get = async { self.http.get(directory::LIST_URL).send().await?.error_for_status()?.json::<Value>().await };
+        let rows = directory::parse_list(&get.await.map_err(|_| "the station directory isn't responding".to_string())?);
+        if rows.len() < 1000 {
+            return Err("the station directory returned an incomplete list".into());
+        }
+        self.write_cache("us_directory.json", &rows);
+        let n = rows.len();
+        *self.list.lock().await = Some(Cached { rows: Arc::new(rows), time: now() });
+        Ok(n)
+    }
+
+    async fn known_probes(&self) -> HashMap<String, Probe> {
+        let mut slot = self.probes.lock().await;
+        slot.get_or_insert_with(|| {
+            std::fs::read(self.dir.join("found_streams.json")).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default()
+        })
+        .clone()
+    }
+
+    /// Ask the streaming networks about stations no list has. Answers are remembered for weeks.
+    pub async fn discover(&self, wanted: Vec<(String, String, String)>) -> HashMap<String, Stream> {
+        let known = self.known_probes().await;
+        let ask: Vec<_> = wanted.iter().filter(|w| !known.get(&probe_key(&w.0, &w.1)).is_some_and(Probe::fresh)).cloned().collect();
+        let new: Vec<(String, Probe)> = futures_util::stream::iter(ask)
+            .map(|(call, band, owner)| async move { Some((probe_key(&call, &band), directory::probe(&self.http, &call, &band, &owner).await?)) })
+            .buffer_unordered(6)
+            .filter_map(|x| async { x })
+            .collect()
+            .await;
+        let mut slot = self.probes.lock().await;
+        let all = slot.get_or_insert_default();
+        if !new.is_empty() {
+            all.extend(new);
+            if let Ok(bytes) = serde_json::to_vec(all) {
+                let _ = std::fs::write(self.dir.join("found_streams.json"), bytes); // only a cache
+            }
+        }
+        wanted.iter().filter_map(|(call, band, _)| Some((call.clone() + "|" + band, all.get(&probe_key(call, band))?.stream(call)?))).collect()
+    }
+
     pub async fn rb_get<T: for<'a> Deserialize<'a>>(&self, path: &str) -> Res<T> {
         let mut hosts = self.hosts.lock().await.clone();
         if hosts.is_empty() {
@@ -440,8 +592,18 @@ impl Stations {
         Err(format!("Radio Browser isn't responding ({last})"))
     }
 
-    /// ZIP code or "City, ST" to (lat, lon, label, full state name).
     async fn locate(&self, q: &str) -> Res<(f64, f64, String, String)> {
+        let mut last = self.located.lock().await;
+        if let Some((_, hit)) = last.as_ref().filter(|l| l.0 == q) {
+            return Ok(hit.clone());
+        }
+        let hit = self.look_up_place(q).await?;
+        *last = Some((q.into(), hit.clone()));
+        Ok(hit)
+    }
+
+    /// ZIP code or "City, ST" to (lat, lon, label, full state name).
+    async fn look_up_place(&self, q: &str) -> Res<(f64, f64, String, String)> {
         let is_zip = q.len() == 5 && q.bytes().all(|b| b.is_ascii_digit());
         if is_zip {
             let zippo = async {
@@ -476,24 +638,39 @@ impl Stations {
     }
 
     pub async fn search(&self, q: &str, miles: f64) -> Res<SearchResult> {
-        let ((lat, lon, name, state), (fcc, updated), streams) =
-            tokio::try_join!(self.locate(q), self.broadcast(), async { Ok(self.streams().await) })?;
+        let ((lat, lon, name, state), (fcc, updated), streams, list, probes) = tokio::try_join!(
+            self.locate(q),
+            self.broadcast(),
+            async { Ok(self.streams().await) },
+            async { Ok(self.list().await) },
+            async { Ok(self.known_probes().await) },
+        )?;
         let mut warnings = vec![];
-        let streams = streams.unwrap_or_else(|e| {
+        let all = streams.unwrap_or_else(|e| {
             warnings.push(e);
             Arc::default()
         });
         tokio::task::spawn_blocking(move || {
             let mut broadcast = place(&fcc, lat, lon, miles);
-            let streams = match_streams(&streams, lat, lon, miles, &mut broadcast, &state);
+            let mut streams = match_streams(&all, lat, lon, miles, &mut broadcast, &state);
+            add_directory(&mut broadcast, &mut streams, &list, &probes);
+            add_relays(&mut broadcast, &all);
             SearchResult { place: name, lat, lon, miles, broadcast, streams, warnings, broadcast_updated: updated }
         })
         .await
         .map_err(err)
     }
 
-    /// Online streams whose name mentions a call sign, best-voted first.
-    pub async fn lookup(&self, call: &str) -> Res<Vec<Stream>> {
+    /// Everything we can find for one station right now.
+    pub async fn lookup(&self, call: &str, band: &str, owner: &str) -> Res<Vec<Stream>> {
+        let (found, named) = tokio::join!(self.discover(vec![(call.into(), band.into(), owner.into())]), self.lookup_name(call));
+        let mut out: Vec<Stream> = found.into_values().collect();
+        out.extend(named.unwrap_or_default());
+        Ok(out)
+    }
+
+    /// Radio Browser streams whose name mentions a call sign, best-voted first.
+    async fn lookup_name(&self, call: &str) -> Res<Vec<Stream>> {
         let base = call.split('-').next().unwrap_or(call).to_lowercase();
         if base.len() < 3 || !base.bytes().all(|b| b.is_ascii_alphanumeric()) {
             return Ok(vec![]);
@@ -564,8 +741,23 @@ mod tests {
         let out = match_streams(&all, 39.95, -75.16, 50.0, &mut fcc, "Pennsylvania");
         let names: Vec<_> = out.iter().map(|r| r.name.as_str()).collect();
         assert_eq!(names, ["WXPN HD2", "WXPN 88.5", "Local"]);
-        assert_eq!(fcc.iter().find(|p| p.station.call == "WXPN").unwrap().streams, [0, 1]);
+        let linked: Vec<_> = fcc.iter().find(|p| p.station.call == "WXPN").unwrap().streams.iter().map(|s| s.name.as_str()).collect();
+        assert_eq!(linked, ["WXPN HD2", "WXPN 88.5"]);
         assert_eq!(out[2].via, "city");
+    }
+
+    #[test]
+    fn repeaters_get_their_parents_stream() {
+        let mut rows = [b("WRTI", "90.1 MHz", "PHILADELPHIA, PA", 40.0, -75.2), b("WRTQ", "91.3 MHz", "OCEAN CITY, NJ", 39.3, -74.6), b("WAAA", "101.3 MHz", "OCEAN CITY, NJ", 39.3, -74.6)];
+        rows.iter_mut().for_each(|r| r.owner = "TEMPLE".into());
+        let mut fcc = place(&rows, 39.95, -75.16, 100.0);
+        let all = [s("WRTI 90.1", "", "", 5)];
+        match_streams(&all, 39.95, -75.16, 100.0, &mut fcc, "Pennsylvania");
+        add_relays(&mut fcc, &all);
+        let get = |c: &str| fcc.iter().find(|p| p.station.call == c).unwrap();
+        assert_eq!((get("WRTQ").relays.as_str(), get("WRTQ").streams.len()), ("WRTI", 1));
+        assert!(get("WAAA").streams.is_empty()); // commercial stations of one owner differ
+        assert!(get("WRTI").relays.is_empty());
     }
 
     #[test]

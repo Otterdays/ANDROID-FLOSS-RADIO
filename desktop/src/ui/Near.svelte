@@ -15,7 +15,7 @@
     const rows = (area?.broadcast ?? []).filter(
       (b) =>
         (!band || b.type === band) &&
-        words.every((w) => `${b.call} ${b.freq} ${b.city} ${b.owner} ${b.online.map((s) => `${s.name} ${s.tags}`).join(' ')}`.toLowerCase().includes(w)),
+        words.every((w) => `${b.call} ${b.brand ?? ''} ${b.freq} ${b.city} ${b.owner} ${b.online.map((s) => `${s.name} ${s.tags}`).join(' ')}`.toLowerCase().includes(w)),
     );
     const by: Record<string, (a: Broadcast, b: Broadcast) => number> = {
       signal: (a, b) => b.signal - a.signal,
@@ -63,7 +63,7 @@
         <input class="field grow" id="filter" type="search" placeholder="Filter by name, city or genre" aria-label="Filter stations" bind:value={text} />
       </div>
       <div class="count">
-        <span class="num clip"><b>{items.length.toLocaleString()}</b> {source === 'air' ? 'stations' : 'streams'}</span>
+        <span class="num clip"><b>{items.length.toLocaleString()}</b> {source === 'air' ? 'stations' : 'streams'}{#if store.checking && source === 'air'}<span class="soft">&nbsp;· checking {store.checking} more</span>{/if}</span>
         {#if source === 'air'}
           <label class="check"><input type="checkbox" bind:checked={store.settings.playableOnly} onchange={() => store.save()} /> Playable only</label>
         {/if}

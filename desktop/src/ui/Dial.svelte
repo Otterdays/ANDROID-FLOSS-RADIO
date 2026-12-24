@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { untrack } from 'svelte';
   import { player } from '../lib/player.svelte';
   import { canPlay, store } from '../lib/store.svelte';
   import { freqOf, isAM, keyOf, milesText, titleCase, type Broadcast } from '../lib/types';
@@ -20,18 +21,23 @@
   const base = $derived(tall ? 76 : 58);
   const x = (f: number) => PAD + ((f - RANGE[band][0]) / (RANGE[band][1] - RANGE[band][0])) * (width - PAD * 2);
 
-  /** One station per frequency: the one you'd most likely pick up, favouring those you can play. */
-  const marks = $derived.by(() => {
-    const best = new Map<number, Broadcast>();
-    const score = (b: Broadcast) => b.signal + (canPlay(b) ? 12 : 0);
+  /** Every station on each frequency, likeliest reception first and playable ones ahead of silent ones. */
+  const channels = $derived.by(() => {
+    const at = new Map<number, Broadcast[]>();
     for (const b of store.area?.broadcast ?? []) {
       if (isAM(b) !== (band === 'AM')) continue;
       const f = freqOf(b);
-      const old = best.get(f);
-      if (!old || score(b) > score(old)) best.set(f, b);
+      at.set(f, [...(at.get(f) ?? []), b]);
     }
-    return [...best].map(([f, b]) => ({ f, b })).sort((a, b) => a.f - b.f);
+    const score = (b: Broadcast) => b.signal + (canPlay(b) ? 1000 : 0);
+    for (const list of at.values()) list.sort((a, b) => score(b) - score(a));
+    return at;
   });
+  /** Where a frequency has several stations, the one picked. */
+  let picked = $state<Record<string, string>>({});
+  const marks = $derived(
+    [...channels].map(([f, all]) => ({ f, all, b: all.find((b) => keyOf(b) === picked[f]) ?? all[0] })).sort((a, b) => a.f - b.f),
+  );
   const loud = $derived.by(() => {
     const s = marks.map((m) => m.b.signal);
     const [lo, hi] = [Math.min(...s), Math.max(...s)];
@@ -53,47 +59,138 @@
   const numbers = $derived((band === 'FM' ? [88, 90, 92, 94, 96, 98, 100, 102, 104, 106, 108] : [540, 700, 800, 900, 1000, 1100, 1200, 1300, 1400, 1500, 1600, 1700]).filter((_, i) => i % step === 0));
   const ticks = $derived(band === 'FM' ? Array.from({ length: 41 }, (_, i) => 88 + i / 2) : Array.from({ length: 24 }, (_, i) => 550 + i * 50));
 
+  // Silent stations are harder to land on, so the needle favours one you can hear.
   const nearest = $derived.by(() => {
     let hit: (typeof marks)[number] | null = null;
-    for (const m of marks) if (!hit || Math.abs(m.f - freq) < Math.abs(hit.f - freq)) hit = m;
-    return hit && Math.abs(x(hit.f) - x(freq)) < 14 ? hit : null;
+    let least = 14;
+    // Less than one channel's width, or the wheel could never leave a playable station.
+    const handicap = Math.min(5, (x(RANGE[band][0] + (band === 'FM' ? 0.2 : 10)) - PAD) * 0.6);
+    for (const m of marks) {
+      const d = Math.abs(x(m.f) - x(freq)) + (canPlay(m.b) ? 0 : handicap);
+      if (d < least) [hit, least] = [m, d];
+    }
+    return hit;
   });
   const tuned = $derived(nearest?.b);
+  const sharing = $derived(nearest?.all.filter(canPlay) ?? []);
 
   // Follow whatever is playing, wherever it was started from.
   $effect(() => {
-    const i = player.item;
-    if (!i || i.kind === 'track') return;
-    const b = i.kind === 'broadcast' ? i : store.area?.broadcast.find((s) => s.call === i.via);
-    if (b) {
+    void player.key;
+    void store.area?.place;
+    untrack(() => {
+      const i = player.item;
+      if (!i || i.kind === 'track' || dragging) return;
+      const b = i.kind === 'broadcast' ? i : store.area?.broadcast.find((s) => s.call === i.via);
+      if (!b) return;
       band = isAM(b) ? 'AM' : 'FM';
       freq = freqOf(b);
-    }
+      picked[freq] = keyOf(b);
+    });
   });
 
-  function tune(f: number, play = true) {
-    freq = f;
-    const m = marks.find((k) => k.f === f);
-    if (m && play) player.play(m.b, marks.filter((k) => canPlay(k.b)).map((k) => k.b));
+  let settle = 0;
+  const playable = () => marks.filter((m) => canPlay(m.b));
+  const isOn = (b: Broadcast) => player.key === keyOf(b) && player.active;
+
+  function tune(m: (typeof marks)[number]) {
+    clearTimeout(settle);
+    player.hiss(false);
+    if (!dragging) freq = m.f;
+    if (!isOn(m.b)) player.play(m.b, playable().map((k) => k.b));
   }
-  function seek(dir: 1 | -1) {
-    const on = marks.filter((m) => canPlay(m.b));
-    if (!on.length) return store.say(store.area ? `No ${band} stations here can be played online` : 'Set your location first');
-    const next = dir > 0 ? on.find((m) => m.f > freq + 0.01) : on.findLast((m) => m.f < freq - 0.01);
-    tune((next ?? (dir > 0 ? on[0] : on[on.length - 1])).f);
+  /** Tune by feel: a station starts as soon as the needle rests on it. */
+  function moved(f: number) {
+    const [lo, hi] = RANGE[band];
+    freq = Math.min(hi, Math.max(lo, f));
+    seeking = null;
+    clearTimeout(settle);
+    const m = nearest;
+    if (m && isOn(m.b)) return player.hiss(false);
+    if (player.active) player.stop();
+    player.hiss(true);
+    if (m && canPlay(m.b)) settle = window.setTimeout(() => tune(m), 180);
+    else if (!dragging) settle = window.setTimeout(() => player.hiss(false), 400);
   }
   function drag(e: PointerEvent) {
     const [lo, hi] = RANGE[band];
-    const at = (e.clientX - scale.getBoundingClientRect().left - PAD) / (width - PAD * 2);
-    freq = Math.min(hi, Math.max(lo, lo + at * (hi - lo)));
+    moved(lo + ((e.clientX - scale.getBoundingClientRect().left - PAD) / (width - PAD * 2)) * (hi - lo));
   }
   function release() {
     if (!dragging) return;
     dragging = false;
-    if (nearest) tune(nearest.f);
+    player.hiss(false);
+    if (nearest) tune(nearest);
   }
+  function wheel(e: WheelEvent) {
+    e.preventDefault();
+    const step = band === 'FM' ? 0.2 : 10;
+    const up = (e.deltaY || e.deltaX) < 0 ? 1 : -1;
+    moved(Math.round((shown + up * step) * 10) / 10);
+  }
+
+  // Seek and scan skip stations that turn out to be off the air.
+  let seeking = $state.raw<{ dir: 1 | -1; key: string; left: number } | null>(null);
+  let scanning = $state(false);
+  function seek(dir: 1 | -1, left = 8) {
+    const on = playable();
+    if (!on.length) {
+      scanning = false;
+      return store.say(store.area ? `No ${band} stations here can be played online` : 'Set your location first');
+    }
+    const next = (dir > 0 ? on.find((m) => m.f > freq + 0.01) : on.findLast((m) => m.f < freq - 0.01)) ?? (dir > 0 ? on[0] : on[on.length - 1]);
+    seeking = { dir, key: keyOf(next.b), left };
+    tune(next);
+  }
+  function scan() {
+    scanning = !scanning;
+    if (scanning) seek(1);
+  }
+  $effect(() => {
+    const [status, key, s, scan] = [player.status, player.key, seeking, scanning];
+    if (!s) {
+      scanning = false;
+      return;
+    }
+    if (key !== s.key || status === 'stopped') {
+      seeking = null; // someone chose something else, or pressed stop
+      return;
+    }
+    if (status === 'error' && s.left > 0) untrack(() => seek(s.dir, s.left - 1));
+    else if (status === 'playing' && scan) {
+      const t = setTimeout(() => seek(1), 7000);
+      return () => clearTimeout(t);
+    }
+  });
+
+  /** Several stations can share a frequency across a wide area. */
+  function nextHere() {
+    if (!nearest) return;
+    const at = sharing.findIndex((b) => keyOf(b) === keyOf(nearest!.b));
+    const b = sharing[(at + 1) % sharing.length];
+    seeking = null;
+    picked[nearest.f] = keyOf(b);
+    player.play(b, playable().map((k) => k.b));
+  }
+
+  let typing = $state(false);
+  function typed(text: string) {
+    typing = false;
+    const f = parseFloat(text);
+    if (!f) return;
+    const to = f >= 530 && f <= 1710 ? 'AM' : f >= 87 && f <= 108.5 ? 'FM' : null;
+    if (!to) return store.say('Type an FM frequency from 87.5 to 108, or AM from 530 to 1700');
+    band = to;
+    freq = f;
+    seeking = null;
+    const m = marks.find((k) => Math.abs(k.f - f) < 0.05);
+    if (m) tune(m);
+    else store.say(`No station on ${f} ${to} within your distance`);
+  }
+
   function setBand(b: 'FM' | 'AM') {
     if (band === b) return;
+    seeking = null;
     band = b;
     freq = b === 'FM' ? 98 : 1000;
   }
@@ -110,12 +207,20 @@
 
 <section class="dial glass" aria-label="Tuning dial">
   <div class="readout">
-    <p class="freq num"><b>{readout}</b> {band === 'FM' ? 'MHz' : 'kHz'}</p>
+    {#if typing}
+      <!-- svelte-ignore a11y_autofocus -->
+      <input class="entry num" autofocus inputmode="decimal" aria-label="Frequency" value={readout} onfocus={(e) => e.currentTarget.select()}
+        onblur={() => (typing = false)} onkeydown={(e) => { if (e.key === 'Enter') typed(e.currentTarget.value); else if (e.key === 'Escape') typing = false; }} />
+    {:else}
+      <button class="freq num" onclick={() => (typing = true)} title="Type a frequency"><b>{readout}</b> {band === 'FM' ? 'MHz' : 'kHz'}</button>
+    {/if}
     <p class="clip who">
-      {#if tuned}<strong>{tuned.call}</strong> {titleCase(tuned.city)}{:else}<span class="dim">{store.area ? 'Between stations' : 'No location set'}</span>{/if}
+      {#if tuned}<strong>{tuned.call}</strong> {tuned.brand || titleCase(tuned.city)}{:else}<span class="dim">{store.area ? 'Between stations' : 'No location set'}</span>{/if}
     </p>
     <p class="clip dim">
-      {#if tuned}{milesText(tuned.miles)} {tuned.dir}{canPlay(tuned) ? '' : ' · not listed online'}{:else}&nbsp;{/if}
+      {#if tuned && sharing.length > 1}
+        <button class="share" onclick={nextHere} title="Play the next station on this frequency">{sharing.findIndex((b) => keyOf(b) === keyOf(tuned)) + 1} of {sharing.length} here · next</button>
+      {:else if tuned}{milesText(tuned.miles)} {tuned.dir}{tuned.relays ? ` · repeats ${tuned.relays}` : canPlay(tuned) ? '' : ' · no stream found'}{:else}&nbsp;{/if}
     </p>
   </div>
 
@@ -127,7 +232,7 @@
     onkeydown={keys}
     onpointerdown={(e) => { if (e.button) return; dragging = true; scale.setPointerCapture(e.pointerId); drag(e); }}
     onpointermove={(e) => dragging && drag(e)}
-    onpointerup={release} onpointercancel={() => (dragging = false)}
+    onpointerup={release} onpointercancel={release} onwheel={wheel}
   >
     <svg {width} height={base + 48} aria-hidden="true">
       {#each labels as l (keyOf(l.b))}
@@ -151,6 +256,7 @@
       <button onclick={() => seek(-1)} aria-label="Seek down" title="Seek down (←)"><Icon name="prev" size={18} /></button>
       <button onclick={() => seek(1)} aria-label="Seek up" title="Seek up (→)"><Icon name="next" size={18} /></button>
     </div>
+    <button class="scan" aria-pressed={scanning} onclick={scan} title="Play a few seconds of each station">{scanning ? 'Stop scan' : 'Scan'}</button>
   </div>
 </section>
 <svelte:window onkeydown={(e) => {
@@ -177,17 +283,24 @@
   .mark.on { stroke: var(--glass-ink); stroke-width: 3; }
   .needle { position: absolute; top: 22px; left: -1.5px; width: 3px; border-radius: 2px; background: var(--needle); transition: transform 0.45s cubic-bezier(0.2, 0.8, 0.2, 1); }
   .needle.dragging { transition: none; }
-  .tune { display: grid; gap: 10px; }
+  .freq { color: inherit; border-radius: 6px; }
+  .entry { width: 130px; height: 46px; font-size: 34px; font-weight: 600; font-stretch: 84%; background: #2b2624; border: 0; border-radius: 6px; padding: 0 8px; color: var(--glass-ink); }
+  .share { color: var(--glass-ink); text-decoration: underline; text-underline-offset: 3px; }
+  .tune { display: grid; gap: 6px; }
+  .scan { height: 30px; border-radius: 9px; border: 1px solid #4a433e; font-size: 14px; font-weight: 600; color: var(--glass-soft); }
+  .scan:hover { background: #2b2624; color: var(--glass-ink); }
+  .scan[aria-pressed='true'] { background: var(--needle); border-color: var(--needle); color: #161312; }
   .bands { display: flex; border: 1px solid #4a433e; border-radius: 9px; overflow: hidden; }
-  .bands button { width: 48px; height: 38px; display: grid; place-items: center; font-weight: 600; color: var(--glass-soft); }
+  .bands button { width: 48px; height: 34px; display: grid; place-items: center; font-weight: 600; color: var(--glass-soft); }
   .bands button:hover { background: #2b2624; color: var(--glass-ink); }
   .bands button[aria-pressed='true'] { background: var(--glass-ink); color: var(--glass); }
   @media (max-height: 699px) {
     .dial { padding-block: 6px; }
     .freq b { font-size: 36px; }
     .who { margin-top: 2px; }
-    .tune { gap: 6px; }
-    .bands button { height: 32px; }
+    .tune { gap: 4px; }
+    .bands button { height: 28px; }
+    .scan { height: 26px; }
   }
   @media (max-width: 900px) { .dial { grid-template-columns: 160px minmax(0, 1fr) auto; } }
   @media (max-width: 640px) { .dial { grid-template-columns: 104px minmax(0, 1fr) auto; padding-inline: 12px; } .freq b { font-size: 30px; } .bands button { width: 38px; } }
