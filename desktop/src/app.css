@@ -1,9 +1,14 @@
-/* A 1960s Italian radio: a coloured plastic shell, a black glass dial, a perforated speaker. */
+/* A 1960s Italian radio: a coloured plastic shell, a black glass dial, a perforated speaker.
+   These are the default colours; src/themes changes them. */
 :root {
   color-scheme: light dark;
   --shell: #c92f1b;
   --shell-deep: #a92413;
   --shell-ink: #fff;
+  --nav-ink: var(--shell);
+  --key: var(--shell);
+  --key-deep: var(--shell-deep);
+  --key-ink: var(--shell-ink);
   --accent: light-dark(#c12a16, #ff6a4d);
   --paper: light-dark(#fbfaf8, #1c1a19);
   --raised: light-dark(#ffffff, #262322);
@@ -17,15 +22,16 @@
   --glass: #161312;
   --glass-ink: #f3ecdf;
   --glass-soft: #a39a8e;
+  --glass-raised: #2b2624;
+  --glass-line: #4a433e;
+  --mark-off: #57504a;
+  --grille-off: #3a3431;
   --needle: #ff5a3c;
   word-spacing: 0.07em;
   font: 15px/1.4 'Archivo Variable', 'Segoe UI', sans-serif;
 }
 :root[data-theme='light'] { color-scheme: light; }
 :root[data-theme='dark'] { color-scheme: dark; }
-:root[data-shell='cobalt'] { --shell: #1d4fc4; --shell-deep: #163f9f; --accent: light-dark(#1d4fc4, #86a8ff); --needle: #6f9bff; }
-:root[data-shell='ivory'] { --shell: #e9e2d2; --shell-deep: #d8cfbb; --shell-ink: #231f1a; --accent: light-dark(#9a4a00, #f0b26b); --needle: #ff9d3c; }
-:root[data-shell='black'] { --shell: #2b2928; --shell-deep: #1d1b1a; --accent: light-dark(#b32512, #ff6a4d); }
 
 * { box-sizing: border-box; min-width: 0; }
 html, body, #app { height: 100%; margin: 0; overflow: hidden; }
@@ -82,4 +88,4 @@ input[type='checkbox'] { width: 18px; height: 18px; accent-color: var(--accent);
 
 ::-webkit-scrollbar { width: 12px; height: 12px; }
 ::-webkit-scrollbar-thumb { background: var(--border); border: 3px solid var(--paper); border-radius: 8px; }
-@media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }
+@media (prefers-reduced-motion: reduce) { *:not(.twinkle) { transition: none !important; animation: none !important; } }

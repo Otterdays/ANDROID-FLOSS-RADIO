@@ -28,9 +28,9 @@
 </script>
 
 <script lang="ts">
-  let { name, size = 20, outline = false }: { name: IconName; size?: number; outline?: boolean } = $props();
-  const solid = $derived(name in P && !outline);
-  const d = $derived((P as Record<string, string>)[name] ?? (L as Record<string, string>)[name]);
+  let { name, path, size = 20, outline = false }: { name?: IconName; path?: string; size?: number; outline?: boolean } = $props();
+  const solid = $derived(!!name && name in P && !outline);
+  const d = $derived(path ?? { ...P, ...L }[name!]);
 </script>
 
 <svg width={size} height={size} viewBox="0 0 24 24" fill={solid ? 'currentColor' : 'none'} stroke="currentColor"

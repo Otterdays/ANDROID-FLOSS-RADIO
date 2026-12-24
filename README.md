@@ -25,10 +25,15 @@ Enter a US ZIP code to find nearby licensed AM, FM, low-power FM, and translator
 - Stations play as the needle passes them. Scan, scroll, type a frequency, or step through stations that share one.
 - Streams start in about a second, reconnect when they drop, and fall back to a station's other streams.
 - Search by ZIP code or by city and state, on a real map that works offline.
-- Presets on keys 1 to 8, light and dark themes, four radio colours, and an adjustable display size.
+- Presets on keys 1 to 8, light and dark modes, four radio colours, and an adjustable display size.
+- A Christmas theme with a string of lights on the dial, one bulb per station. The tree button in the header turns it on and off from December 1 to January 6; Settings has it all year.
 - Keeps working when the FCC service is down, using saved or bundled station data (Settings shows its date).
 
 Keyboard: Space plays or stops, ← and → seek, 1 to 8 play presets, M mutes, / or Ctrl+F filters.
+
+### Make a theme
+
+Themes live in `desktop/src/themes`. Add a plain colour theme to `everyday.ts`, or make a folder with an `index.ts` that exports a `Theme`; the app finds it by itself. `theme.ts` describes everything a theme can set: colours, bulb colours, a speaker picture, scenery, and a season with its own header button. `christmas` is a full example.
 
 ## Install and run
 

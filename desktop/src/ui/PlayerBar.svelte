@@ -3,6 +3,7 @@
   import { store } from '../lib/store.svelte';
   import { bytes, clock, freqOf, titleCase, type Station } from '../lib/types';
   import Grille from './Grille.svelte';
+  import { look } from '../themes/index.svelte';
   import Icon from './Icon.svelte';
 
   let { ontimer }: { ontimer: () => void } = $props();
@@ -24,6 +25,7 @@
 </script>
 
 <footer class="glass">
+  {#if look.now.player}<look.now.player />{/if}
   <Grille />
   {#if track && noArt !== track.path}<img src="art?path={encodeURIComponent(track.path)}" alt="" onerror={() => (noArt = track.path)} />{/if}
   <div class="now">
@@ -38,7 +40,7 @@
   <div class="keys">
     {#if track}<button class={['icon', { on: player.shuffle }]} aria-pressed={player.shuffle} onclick={() => (player.shuffle = !player.shuffle)} aria-label="Shuffle" title="Shuffle"><Icon name="shuffle" /></button>{/if}
     <button class="icon" onclick={() => player.step(-1)} aria-label="Previous" title="Previous in list"><Icon name="prev" /></button>
-    <button class={['big', { busy: player.status === 'connecting' }]} onclick={() => player.toggle()} aria-label={toggleLabel} title="{toggleLabel} (Space)"><Icon name={player.active ? (track ? 'pause' : 'stop') : 'play'} size={30} /></button>
+    <button data-part="play" class={['big', { busy: player.status === 'connecting' }]} onclick={() => player.toggle()} aria-label={toggleLabel} title="{toggleLabel} (Space)"><Icon name={player.active ? (track ? 'pause' : 'stop') : 'play'} size={30} /></button>
     <button class="icon" onclick={() => player.step(1)} aria-label="Next" title="Next in list"><Icon name="next" /></button>
     {#if track}<button class={['icon rep', { on: player.repeat !== 'off' }]} onclick={() => (player.repeat = player.repeat === 'off' ? 'all' : player.repeat === 'all' ? 'one' : 'off')} aria-label="Repeat: {player.repeat}" title="Repeat: {player.repeat}"><Icon name="repeat" />{#if player.repeat === 'one'}<small>1</small>{/if}</button>{/if}
   </div>
@@ -58,7 +60,8 @@
 </footer>
 
 <style>
-  footer { display: flex; align-items: center; gap: 18px; height: 88px; padding: 0 20px; background: var(--glass); color: var(--glass-ink); }
+  footer { position: relative; display: flex; align-items: center; gap: 18px; height: 88px; padding: 0 20px; background: var(--glass); color: var(--glass-ink); }
+  .now, .keys, .extra, img { position: relative; }
   img { width: 60px; height: 60px; border-radius: 6px; object-fit: cover; flex: none; }
   .now { flex: 1; }
   .title { line-height: 1.25; font-size: 19px; font-weight: 650; font-stretch: 106%; }
@@ -67,12 +70,11 @@
   .seek { display: flex; align-items: center; gap: 10px; font-size: 13px; color: var(--glass-soft); }
   .seek input { flex: 1; accent-color: var(--needle); height: 16px; }
   .keys, .extra { display: flex; align-items: center; gap: 4px; flex: none; }
-  .big { width: 60px; height: 60px; margin: 0 6px; border-radius: 50%; display: grid; place-items: center; background: var(--shell); color: var(--shell-ink); box-shadow: inset 0 -3px 0 var(--shell-deep), inset 0 1px 0 #ffffff40; }
+  .big { width: 60px; height: 60px; margin: 0 6px; border-radius: 50%; display: grid; place-items: center; background: var(--key); color: var(--key-ink); box-shadow: inset 0 -3px 0 var(--key-deep), inset 0 1px 0 #ffffff40; }
   .big:hover { filter: brightness(1.08); }
-  .big:active { box-shadow: inset 0 2px 0 var(--shell-deep); }
+  .big:active { box-shadow: inset 0 2px 0 var(--key-deep); }
   .big.busy { animation: wait 1s ease-in-out infinite alternate; }
   @keyframes wait { to { opacity: 0.55; } }
-  :global([data-shell='black']) .big { background: #4a4543; }
   .rec, .timer { height: 36px; padding: 0 10px; border-radius: 8px; display: flex; align-items: center; gap: 7px; font-size: 14px; font-weight: 550; white-space: nowrap; }
   .rec:hover:not(:disabled), .timer:hover { background: #ffffff1c; }
   .rec.rolling, .rec.rolling:hover:not(:disabled) { background: #d3301c; color: #fff; }
@@ -80,7 +82,7 @@
   .rep { position: relative; }
   .rep small { position: absolute; right: 3px; top: 1px; font-size: 13px; font-weight: 700; }
   .vol { width: 96px; height: 24px; appearance: none; background: none; cursor: pointer; }
-  .vol::-webkit-slider-runnable-track { height: 4px; border-radius: 2px; background: linear-gradient(90deg, var(--glass-ink) var(--v), #4a433e var(--v)); }
+  .vol::-webkit-slider-runnable-track { height: 4px; border-radius: 2px; background: linear-gradient(90deg, var(--glass-ink) var(--v), var(--glass-line) var(--v)); }
   .vol::-webkit-slider-thumb { appearance: none; width: 16px; height: 16px; margin-top: -6px; border-radius: 50%; background: var(--glass-ink); }
   @media (max-height: 699px) {
     footer { height: 70px; }

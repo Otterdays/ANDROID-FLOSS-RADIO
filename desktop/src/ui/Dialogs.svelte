@@ -1,8 +1,9 @@
 <script lang="ts">
   import { api } from '../lib/api';
   import { alarmToday, player } from '../lib/player.svelte';
-  import { localDay, slim, store, type Shell } from '../lib/store.svelte';
+  import { localDay, slim, store } from '../lib/store.svelte';
   import { clock, keyOf, nameOf, type Station } from '../lib/types';
+  import { look, themes } from '../themes/index.svelte';
 
   let settings: HTMLDialogElement;
   let timer: HTMLDialogElement;
@@ -18,7 +19,6 @@
     if (player.choosing) streams.showModal();
   });
 
-  const SHELLS: [Shell, string, string][] = [['tomato', 'Tomato', '#c92f1b'], ['cobalt', 'Cobalt', '#1d4fc4'], ['ivory', 'Ivory', '#e9e2d2'], ['black', 'Black', '#2b2928']];
   const SIZES = [60, 70, 80, 90, 100, 110, 125, 150];
   let on = $state(false);
   let time = $state('07:00');
@@ -45,13 +45,16 @@
 <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions -->
 <dialog bind:this={settings} onclick={outside} aria-labelledby="set-h">
   <h2 id="set-h">Settings</h2>
-  <h3>Radio colour</h3>
+  <h3>Theme</h3>
   <div class="row">
-    {#each SHELLS as [id, name, color]}
-      <button class="swatch" aria-pressed={store.settings.shell === id} onclick={() => ((store.settings.shell = id), store.save())}><i style:background={color}></i>{name}</button>
+    {#each themes as t (t.id)}
+      <button class="swatch" aria-pressed={look.now.id === t.id} onclick={() => look.wear(t)}>
+        <i style:background={t.colors['--shell'] ?? '#c92f1b'}>{#each t.lights ?? [] as c}<b style:background={c}></b>{/each}</i>{t.name}
+      </button>
     {/each}
   </div>
-  <h3><label for="theme">Theme</label></h3>
+  {#if look.now.scenery}<label class="check" style="margin-top:12px"><input type="checkbox" bind:checked={store.settings.lively} onchange={() => store.save()} /> Falling snow and twinkling lights</label>{/if}
+  <h3><label for="theme">Light or dark</label></h3>
   <select class="field" id="theme" bind:value={store.settings.theme} onchange={() => store.save()}>
     <option value="system">Match Windows</option><option value="light">Light</option><option value="dark">Dark</option>
   </select>
@@ -109,8 +112,9 @@
 </dialog>
 
 <style>
-  .swatch { display: grid; gap: 6px; justify-items: center; font-size: 14px; padding: 8px 10px; border-radius: 10px; border: 2px solid transparent; }
-  .swatch i { width: 58px; height: 38px; border-radius: 8px; box-shadow: inset 0 0 0 1px #0003; }
+  .swatch { display: grid; gap: 6px; justify-items: center; font-size: 14px; padding: 8px 9px; border-radius: 10px; border: 2px solid transparent; }
+  .swatch i { display: flex; justify-content: center; align-items: center; gap: 4px; width: 58px; height: 38px; border-radius: 8px; box-shadow: inset 0 0 0 1px #0003; }
+  .swatch b { width: 6px; height: 6px; border-radius: 50%; }
   .swatch[aria-pressed='true'] { border-color: var(--ink); }
   .credit { margin-top: 14px; font-size: 14px; }
   .stream { width: 100%; padding: 11px 10px; border-radius: 8px; display: flex; gap: 12px; justify-content: space-between; border-bottom: 1px solid var(--line); text-align: left; }

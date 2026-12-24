@@ -2,7 +2,6 @@ import { api } from './api';
 import { keyOf, nameOf, NATIONWIDE, type Area, type Broadcast, type HistoryEntry, type Item, type Station, type Stream } from './types';
 
 export type View = 'near' | 'world' | 'favorites' | 'history' | 'library';
-export type Shell = 'tomato' | 'cobalt' | 'ivory' | 'black';
 const HISTORY_MAX = 1000;
 
 export interface Alarm {
@@ -16,7 +15,11 @@ const defaults = {
   place: '',
   miles: 50,
   volume: 70,
-  shell: 'tomato' as Shell,
+  /** The theme in use, and the everyday one to go back to after a seasonal one. */
+  look: 'tomato',
+  everyday: 'tomato',
+  /** Moving scenery, such as snow. */
+  lively: !matchMedia('(prefers-reduced-motion: reduce)').matches,
   theme: 'system' as 'system' | 'light' | 'dark',
   /** Percent of the size Windows asks for; 0 is automatic. */
   size: 0,
@@ -84,7 +87,9 @@ class Store {
     const s = await api.state();
     if (s.classic) this.#fromClassic(s.classic);
     else {
-      Object.assign(this.settings, s.settings, { alarm: { ...defaults.alarm, ...s.settings?.alarm } });
+      // Saved as `shell` before there were themes.
+      const { shell, ...saved } = s.settings ?? {};
+      Object.assign(this.settings, shell && { look: shell, everyday: shell }, saved, { alarm: { ...defaults.alarm, ...s.settings?.alarm } });
       this.favorites = s.favorites ?? [];
       this.history = s.history ?? [];
     }

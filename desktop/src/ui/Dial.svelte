@@ -3,6 +3,7 @@
   import { player } from '../lib/player.svelte';
   import { canPlay, store } from '../lib/store.svelte';
   import { freqOf, isAM, keyOf, milesText, titleCase, type Broadcast } from '../lib/types';
+  import { look } from '../themes/index.svelte';
   import Icon from './Icon.svelte';
 
   const RANGE = { FM: [87.4, 108.4], AM: [525, 1715] } as const;
@@ -54,6 +55,19 @@
       if (at > w / 2 && at < width - w / 2 && out.every((o) => Math.abs(o.x - at) > (o.w + w) / 2)) out.push({ b, x: at, w });
     }
     return out;
+  });
+  const top = (b: Broadcast) => base - 12 - loud(b) * (base - 38);
+  const lights = $derived(look.now.lights);
+  /** The wire between the bulbs, sagging a little more over a longer gap. */
+  const wire = $derived.by(() => {
+    if (!lights) return '';
+    let [px, py] = [PAD, base - 22];
+    let d = `M${px} ${py}`;
+    for (const [mx, my] of [...marks.map((m) => [x(m.f), top(m.b)]), [width - PAD, base - 22]]) {
+      d += `Q${(px + mx) / 2} ${Math.min(base - 2, Math.max(py, my) + 3 + (mx - px) * 0.18)} ${mx} ${my}`;
+      [px, py] = [mx, my];
+    }
+    return d;
   });
   const step = $derived(width < 420 ? 2 : 1);
   const numbers = $derived((band === 'FM' ? [88, 90, 92, 94, 96, 98, 100, 102, 104, 106, 108] : [540, 700, 800, 900, 1000, 1100, 1200, 1300, 1400, 1500, 1600, 1700]).filter((_, i) => i % step === 0));
@@ -239,13 +253,24 @@
         <text class={['call', { hot: player.key === keyOf(l.b) }]} x={l.x} y="16">{l.b.call.split('-')[0]}</text>
       {/each}
       {#each marks as m (keyOf(m.b))}
-        <line class={['mark', { on: canPlay(m.b) }]} x1={x(m.f)} x2={x(m.f)} y1={base - 12 - loud(m.b) * (base - 38)} y2={base} />
+        <line class={['mark', { on: canPlay(m.b), post: lights }]} x1={x(m.f)} x2={x(m.f)} y1={top(m.b)} y2={base} />
       {/each}
+      {#if lights}
+        <path class="wire" d={wire} />
+        {#each marks as m, i (keyOf(m.b))}
+          {const lit = $derived(canPlay(m.b))}
+          {const here = $derived(m === nearest)}
+          <g class="bulb" transform="translate({x(m.f)} {top(m.b)})" fill={lit ? lights[i % lights.length] : 'var(--mark-off)'}>
+            {#if lit}<circle class={['glow', { twinkle: store.settings.lively }]} style:animation-delay="{-((i * 7) % 11) * 0.4}s" r={here ? 13 : 7.500} />{/if}
+            <ellipse cy="1" rx={here ? 4 : 2.800} ry={here ? 5.500 : 4} />
+          </g>
+        {/each}
+      {/if}
       <line class="rule" x1={PAD} x2={width - PAD} y1={base + 7} y2={base + 7} />
       {#each ticks as t}<line class="rule" x1={x(t)} x2={x(t)} y1={base + 7} y2={base + (numbers.includes(t) ? 17 : 12)} />{/each}
       {#each numbers as n}<text class="no" x={x(n)} y={base + 36}>{n}</text>{/each}
     </svg>
-    <i class={['needle', { dragging }]} style:height="{base}px" style:transform={`translateX(${x(freq)}px)`}></i>
+    <i data-part="needle" class={['needle', { dragging }]} style:height="{base}px" style:transform={`translateX(${x(freq)}px)`}></i>
   </div>
 
   <div class="tune">
@@ -278,21 +303,26 @@
   .call { font-size: 14px; font-weight: 600; }
   .call.hot { fill: var(--needle); }
   .no { font-size: 15px; font-stretch: 100%; font-variant-numeric: tabular-nums; fill: var(--glass-soft); }
-  .rule { stroke: #6b625a; }
-  .mark { stroke: #57504a; stroke-width: 2; }
+  .rule { stroke: color-mix(in srgb, var(--glass-soft) 60%, var(--glass)); }
+  .wire { fill: none; stroke: color-mix(in srgb, var(--glass-soft) 70%, var(--glass)); stroke-width: 1; }
+  .mark.mark.post { stroke: var(--glass-line); stroke-width: 1; }
+  .glow { opacity: 0.24; }
+  .twinkle { animation: twinkle 2.2s ease-in-out infinite alternate; }
+  @keyframes twinkle { from { opacity: 0.08; } to { opacity: 0.42; } }
+  .mark { stroke: var(--mark-off); stroke-width: 2; }
   .mark.on { stroke: var(--glass-ink); stroke-width: 3; }
   .needle { position: absolute; top: 22px; left: -1.5px; width: 3px; border-radius: 2px; background: var(--needle); transition: transform 0.45s cubic-bezier(0.2, 0.8, 0.2, 1); }
   .needle.dragging { transition: none; }
   .freq { color: inherit; border-radius: 6px; }
-  .entry { width: 130px; height: 46px; font-size: 34px; font-weight: 600; font-stretch: 84%; background: #2b2624; border: 0; border-radius: 6px; padding: 0 8px; color: var(--glass-ink); }
+  .entry { width: 130px; height: 46px; font-size: 34px; font-weight: 600; font-stretch: 84%; background: var(--glass-raised); border: 0; border-radius: 6px; padding: 0 8px; color: var(--glass-ink); }
   .share { color: var(--glass-ink); text-decoration: underline; text-underline-offset: 3px; }
   .tune { display: grid; gap: 6px; }
-  .scan { height: 30px; border-radius: 9px; border: 1px solid #4a433e; font-size: 14px; font-weight: 600; color: var(--glass-soft); }
-  .scan:hover { background: #2b2624; color: var(--glass-ink); }
-  .scan[aria-pressed='true'] { background: var(--needle); border-color: var(--needle); color: #161312; }
-  .bands { display: flex; border: 1px solid #4a433e; border-radius: 9px; overflow: hidden; }
+  .scan { height: 30px; border-radius: 9px; border: 1px solid var(--glass-line); font-size: 14px; font-weight: 600; color: var(--glass-soft); }
+  .scan:hover { background: var(--glass-raised); color: var(--glass-ink); }
+  .scan[aria-pressed='true'] { background: var(--needle); border-color: var(--needle); color: var(--glass); }
+  .bands { display: flex; border: 1px solid var(--glass-line); border-radius: 9px; overflow: hidden; }
   .bands button { width: 48px; height: 34px; display: grid; place-items: center; font-weight: 600; color: var(--glass-soft); }
-  .bands button:hover { background: #2b2624; color: var(--glass-ink); }
+  .bands button:hover { background: var(--glass-raised); color: var(--glass-ink); }
   .bands button[aria-pressed='true'] { background: var(--glass-ink); color: var(--glass); }
   @media (max-height: 699px) {
     .dial { padding-block: 6px; }

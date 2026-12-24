@@ -12,6 +12,7 @@
   import Near from './ui/Near.svelte';
   import PlayerBar from './ui/PlayerBar.svelte';
   import World from './ui/World.svelte';
+  import { dress, look } from './themes/index.svelte';
 
   const VIEWS: [View, string][] = [['near', 'Near you'], ['world', 'Worldwide'], ['favorites', 'Presets'], ['history', 'History'], ['library', 'Library']];
   const RADII = [10, 25, 50, 75, 100, 150, 200, 300, 500, 1000, NATIONWIDE];
@@ -19,9 +20,10 @@
   let failed = $state('');
   store.load().then(() => player.setVolume(), (e) => (failed = e.message));
 
+  // Before the children draw, because the dial, map and speaker read the colours.
+  $effect.pre(() => dress(look.now));
   $effect(() => {
     document.documentElement.dataset.theme = store.settings.theme === 'system' ? '' : store.settings.theme;
-    document.documentElement.dataset.shell = store.settings.shell;
   });
   // A radius carried over from the classic app may not be in the list.
   const radii = $derived([...new Set([...RADII, store.settings.miles])].sort((a, b) => a - b));
@@ -60,7 +62,7 @@
 <svelte:window onkeydown={keys} onpagehide={() => store.flushPending()} oncontextmenu={(e) => !(e.target as HTMLElement).closest('input') && e.preventDefault()} />
 
 <div class="app">
-  <header class="shell">
+  <header class="shell" data-part="header">
     <span class="mark">FLOSS Radio</span>
     <nav aria-label="Main">
       {#each VIEWS as [id, name]}<button aria-current={store.view === id ? 'page' : undefined} onclick={() => store.go(id)}>{name}</button>{/each}
@@ -68,8 +70,13 @@
     <form onsubmit={(e) => { e.preventDefault(); locate(); }}>
       <input class="place" placeholder="ZIP or city, ST" aria-label="Your location" bind:value={store.settings.place} />
       <select class="place" aria-label="Distance" bind:value={store.settings.miles} onchange={locate}>{#each radii as r}<option value={r}>{radiusText(r)}</option>{/each}</select>
-      <button class="find" disabled={store.searching}>{store.searching ? 'Finding…' : 'Find'}</button>
+      <button class="find" data-part="find" disabled={store.searching}>{store.searching ? 'Finding…' : 'Find'}</button>
     </form>
+    {#if look.offer?.season}
+      {const t = $derived(look.offer)}
+      {const on = $derived(look.now.id === t.id)}
+      <button class={['icon season', { on }]} aria-pressed={on} onclick={() => look.toggle(t)} aria-label="{t.name} theme" title={on ? `Take down the ${t.name} theme` : `Put up the ${t.name} theme`}><Icon path={t.season!.icon} /></button>
+    {/if}
     <button class="icon" onclick={() => dialogs.openSettings()} aria-label="Settings" title="Settings"><Icon name="gear" /></button>
   </header>
 
@@ -78,7 +85,7 @@
   {#if store.favorites.length}
     <div class="presets shell" role="group" aria-label="Presets">
       {#each store.favorites.slice(0, 8) as f, i (keyOf(f))}
-        <button aria-pressed={player.key === keyOf(f)} onclick={() => player.play(f, store.favorites)} title={short(f)}><span class="num">{i + 1}</span><b class="clip">{short(f)}</b></button>
+        <button data-part="preset" aria-pressed={player.key === keyOf(f)} onclick={() => player.play(f, store.favorites)} title={short(f)}><span class="num">{i + 1}</span><b class="clip">{short(f)}</b></button>
       {/each}
     </div>
   {/if}
@@ -102,6 +109,7 @@
     {#if store.toast.action}<button onclick={() => { const a = store.toast!.action!; store.toast = null; a.run(); }}>{store.toast.action.label}</button>{/if}
   </div>
 {/if}
+{#if look.now.scenery}<look.now.scenery moving={store.settings.lively} />{/if}
 <Menu />
 <Dialogs bind:this={dialogs} />
 
@@ -116,13 +124,13 @@
   nav { display: flex; flex: 1; gap: 2px; }
   nav button { height: 38px; padding: 0 12px; border-radius: 8px; font-weight: 550; white-space: nowrap; }
   nav button:hover { background: var(--shell-deep); }
-  nav button[aria-current] { background: var(--shell-ink); color: var(--shell); }
-  :global([data-shell='ivory']) nav button[aria-current] { color: #fff; }
+  nav button[aria-current] { background: var(--shell-ink); color: var(--nav-ink); }
   form { display: flex; gap: 6px; }
   .place { height: 38px; padding: 0 11px; border-radius: 8px; border: 0; background: var(--shell-deep); color: var(--shell-ink); }
   input.place { width: 150px; user-select: text; -webkit-user-select: text; }
   .place::placeholder { color: inherit; opacity: 0.8; }
   .find { height: 38px; padding: 0 14px; border-radius: 8px; font-weight: 650; background: var(--glass); color: var(--glass-ink); }
+  .season.on { color: var(--needle); background: var(--shell-deep); }
   .presets { display: flex; gap: 6px; padding: 8px 20px; }
   .presets button { flex: 1 1 0; max-width: 220px; height: 38px; padding: 0 12px; display: flex; gap: 9px; align-items: center; border-radius: 6px; background: var(--shell-deep); box-shadow: inset 0 1px 0 #ffffff30, 0 2px 0 #00000040; text-align: left; }
   .presets button:hover { filter: brightness(1.1); }

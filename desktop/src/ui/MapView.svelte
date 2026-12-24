@@ -9,6 +9,7 @@
   import { player } from '../lib/player.svelte';
   import { canPlay, store } from '../lib/store.svelte';
   import { keyOf, nameOf, NATIONWIDE, titleCase, type Station } from '../lib/types';
+  import { look } from '../themes/index.svelte';
   import { mapFocus } from './actions.svelte';
   import Icon from './Icon.svelte';
 
@@ -89,8 +90,9 @@
   const label = (i: Station) => (i.kind === 'broadcast' ? `${nameOf(i)}  ${titleCase(i.city)}` : i.name);
 
   $effect(() => {
-    void [scheme, store.settings.theme, store.settings.shell];
+    void [scheme, store.settings.theme];
     if (!w || !h) return;
+    const { lights } = look.now;
     const [tr, land, pts, playing, over, rng] = [t, base, points, player.key, hover, ring];
     const frame = requestAnimationFrame(() => {
       const g = canvas.getContext('2d')!;
@@ -130,12 +132,13 @@
       }
       g.restore();
       const size = Math.min(5, Math.max(2, 1.6 + Math.log2(Math.max(tr.k, 1)) * 0.45));
-      for (const on of [false, true]) {
-        g.fillStyle = on ? cAccent : cSoft;
+      const dots = (on: boolean, color: string, one = -1) => {
+        g.fillStyle = color;
         g.globalAlpha = on ? 0.85 : 0.35;
         g.beginPath();
         for (const p of pts) {
-          if (p.on !== on) continue;
+          // A bulb's colour comes from its place, so it stays the same however the list is sorted.
+          if (p.on !== on || (one >= 0 && Math.floor((p.x + p.y) * 9973) % lights!.length !== one)) continue;
           const [x, y] = [p.x * tr.k + tr.x, p.y * tr.k + tr.y];
           if (x < -9 || y < -9 || x > w + 9 || y > h + 9) continue;
           const r = on ? size : size * 0.6;
@@ -143,7 +146,14 @@
           g.arc(x, y, r, 0, 7);
         }
         g.fill();
-      }
+        if (one < 0) return;
+        g.strokeStyle = '#0006'; // pale bulbs need an edge on a light map
+        g.lineWidth = 0.75;
+        g.stroke();
+      };
+      dots(false, cSoft);
+      if (lights) lights.forEach((c, i) => dots(true, c, i));
+      else dots(true, cAccent);
       g.globalAlpha = 1;
       if (spot) {
         const [x, y] = [spot[0] * tr.k + tr.x, spot[1] * tr.k + tr.y];
