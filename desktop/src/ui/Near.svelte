@@ -96,7 +96,10 @@
   .tabs button { height: 34px; padding: 0 13px; font-weight: 550; white-space: nowrap; }
   .tabs button[aria-pressed='true'] { background: var(--ink); color: var(--paper); }
   .grow { flex: 1 1 150px; }
-  .count { display: flex; gap: 6px 16px; align-items: center; flex-wrap: wrap; padding: 0 20px 10px; border-bottom: 1px solid var(--line); font-size: 14px; }
-  .count > span { flex: 1 0 auto; }
+  .count { display: flex; gap: 6px 14px; align-items: center; padding: 0 20px 10px; border-bottom: 1px solid var(--line); font-size: 14px; }
+  .count > span { flex: 1 1 0; min-width: 86px; }
+  .count .check { gap: 8px; }
+  .count .check, .count .link { flex: none; white-space: nowrap; }
+  @media (max-width: 1160px) { .count { flex-wrap: wrap; } }
   .where { position: absolute; left: 14px; top: 14px; padding: 6px 12px; border-radius: 8px; background: var(--raised); border: 1px solid var(--line); pointer-events: none; }
 </style>

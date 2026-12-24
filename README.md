@@ -25,7 +25,7 @@ Enter a US ZIP code to find nearby licensed AM, FM, low-power FM, and translator
 - Stations play as the needle passes them. Scan, scroll, type a frequency, or step through stations that share one.
 - Streams start in about a second, reconnect when they drop, and fall back to a station's other streams.
 - Search by ZIP code or by city and state, on a real map that works offline.
-- Presets on keys 1 to 8, light and dark themes, and four radio colours.
+- Presets on keys 1 to 8, light and dark themes, four radio colours, and an adjustable display size.
 - Keeps working when the FCC service is down, using saved or bundled station data (Settings shows its date).
 
 Keyboard: Space plays or stops, ← and → seek, 1 to 8 play presets, M mutes, / or Ctrl+F filters.

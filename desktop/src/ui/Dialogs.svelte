@@ -19,6 +19,7 @@
   });
 
   const SHELLS: [Shell, string, string][] = [['tomato', 'Tomato', '#c92f1b'], ['cobalt', 'Cobalt', '#1d4fc4'], ['ivory', 'Ivory', '#e9e2d2'], ['black', 'Black', '#2b2928']];
+  const SIZES = [60, 70, 80, 90, 100, 110, 125, 150];
   let on = $state(false);
   let time = $state('07:00');
   let pick = $state('');
@@ -53,6 +54,10 @@
   <h3><label for="theme">Theme</label></h3>
   <select class="field" id="theme" bind:value={store.settings.theme} onchange={() => store.save()}>
     <option value="system">Match Windows</option><option value="light">Light</option><option value="dark">Dark</option>
+  </select>
+  <h3><label for="size">Display size</label></h3>
+  <select class="field" id="size" bind:value={store.settings.size} onchange={() => store.save()}>
+    <option value={0}>Automatic</option>{#each SIZES as s}<option value={s}>{s}%</option>{/each}
   </select>
   <label class="check" style="margin-top:14px"><input type="checkbox" bind:checked={store.settings.spectrum} onchange={() => store.save()} /> Light the speaker grille with the music</label>
   <label class="check" style="margin-top:8px"><input type="checkbox" bind:checked={store.settings.static} onchange={() => store.save()} /> Static between stations while tuning</label>

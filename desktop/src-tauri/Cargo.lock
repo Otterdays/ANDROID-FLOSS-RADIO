@@ -1152,6 +1152,7 @@ dependencies = [
  "tower-http",
  "url",
  "walkdir",
+ "windows-registry",
 ]
 
 [[package]]

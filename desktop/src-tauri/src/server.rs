@@ -79,6 +79,11 @@ impl App {
         self.state.lock().unwrap()["settings"]["closeToTray"].as_bool().unwrap_or(false)
     }
 
+    /// The chosen display size in percent; none means automatic.
+    pub fn size(&self) -> Option<f64> {
+        self.state.lock().unwrap()["settings"]["size"].as_f64().filter(|p| *p > 0.0)
+    }
+
     /// Only audio files inside the library may be served or revealed.
     fn library_file(&self, p: &str) -> Res<PathBuf> {
         let full = Path::new(p).canonicalize().map_err(|_| "That file is no longer there")?;
@@ -162,9 +167,16 @@ async fn played(State(app): S, Query(q): Q) {
 }
 
 async fn put_state(State(app): S, Json(v): Json<Value>) -> Result<(), Fail> {
-    let mut slot = app.state.lock().unwrap();
-    save_state(&app.dir, &v)?;
-    *slot = v;
+    let before = app.size();
+    {
+        let mut slot = app.state.lock().unwrap();
+        save_state(&app.dir, &v)?;
+        *slot = v;
+    }
+    let size = app.size();
+    if let Some(h) = app.window.get().filter(|_| size != before) {
+        crate::set_size(h, size);
+    }
     Ok(())
 }
 

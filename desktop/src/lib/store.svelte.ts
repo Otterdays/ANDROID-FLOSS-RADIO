@@ -18,6 +18,8 @@ const defaults = {
   volume: 70,
   shell: 'tomato' as Shell,
   theme: 'system' as 'system' | 'light' | 'dark',
+  /** Percent of the size Windows asks for; 0 is automatic. */
+  size: 0,
   closeToTray: false,
   library: '',
   playableOnly: true,

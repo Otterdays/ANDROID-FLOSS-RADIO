@@ -41,6 +41,26 @@ pub fn show_now_playing(app: &AppHandle, title: &str, playing: bool) {
     }
 }
 
+/// Windows' "Text size" setting, 1.0 to 2.25. WebView2 enlarges the whole page by it, not only the text.
+fn text_scale() -> f64 {
+    #[cfg(windows)]
+    if let Ok(n) = windows_registry::CURRENT_USER.open(r"Software\Microsoft\Accessibility").and_then(|k| k.get_u32("TextScaleFactor")) {
+        return (n as f64 / 100.0).clamp(1.0, 2.25);
+    }
+    1.0
+}
+
+/// Page zoom for the chosen display size. Automatic keeps half of the extra Windows asks for.
+fn zoom_for(percent: Option<f64>, text: f64) -> f64 {
+    percent.map_or((1.0 + text) / 2.0 / text, |p| p.clamp(50.0, 200.0) / 100.0)
+}
+
+pub fn set_size(app: &AppHandle, percent: Option<f64>) {
+    if let Some(w) = app.get_webview_window("main") {
+        let _ = w.set_zoom(zoom_for(percent, text_scale()));
+    }
+}
+
 async fn listen(app: Arc<server::App>) -> std::io::Result<(String, tokio::task::JoinHandle<()>)> {
     // Development only: a fixed address, so a browser can open the interface.
     let dev = cfg!(debug_assertions).then(|| std::env::var("FLOSS_RADIO_PORT").ok()).flatten();
@@ -93,6 +113,7 @@ fn main() {
                 .on_navigation(move |u| u.as_str().starts_with(&url))
                 .build()?;
             let app = tauri.handle().clone();
+            set_size(&app, state.size());
             window.on_window_event(move |e| {
                 if let WindowEvent::CloseRequested { api, .. } = e {
                     if state.close_to_tray() {
@@ -138,4 +159,17 @@ fn main() {
         })
         .run(tauri::generate_context!())
         .expect("error while running FLOSS Radio");
+}
+
+#[cfg(test)]
+mod tests {
+    use super::zoom_for;
+
+    #[test]
+    fn display_size() {
+        assert_eq!(zoom_for(None, 1.0), 1.0);
+        assert!((zoom_for(None, 1.64) * 1.64 - 1.32).abs() < 1e-9);
+        assert_eq!(zoom_for(Some(80.0), 1.64), 0.8);
+        assert_eq!(zoom_for(Some(1.0), 1.0), 0.5);
+    }
 }
