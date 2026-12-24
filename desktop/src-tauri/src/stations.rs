@@ -11,6 +11,8 @@ use std::sync::{Arc, LazyLock};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use tokio::sync::Mutex;
 
+/// Renamed when its contents changed, so an older copy isn't read.
+const LIST_CACHE: &str = "station_directory.json";
 const MAX_AGE: u64 = 24 * 3600;
 /// FCC list bundled with the app, used until a live download succeeds.
 const SNAPSHOT: &[u8] = include_bytes!("../data/us_broadcast.json.gz");
@@ -60,7 +62,8 @@ pub struct RbStation {
     pub countrycode: Option<String>,
 }
 
-#[derive(Clone, Default, Serialize)]
+#[derive(Clone, Default, Serialize, Deserialize)]
+#[serde(default)]
 pub struct Stream {
     pub name: String,
     pub url: String,
@@ -73,6 +76,8 @@ pub struct Stream {
     pub country: String,
     pub state: String,
     pub via: String,
+    /// The station's own one-line description, where known.
+    pub about: String,
     pub miles: Option<f64>,
     pub lat: Option<f64>,
     pub lon: Option<f64>,
@@ -120,6 +125,8 @@ pub struct Stations {
     hosts: Mutex<Vec<String>>,
     list: Mutex<Option<Cached<Listed>>>,
     probes: Mutex<Option<HashMap<String, Probe>>>,
+    /// Themed searches of Radio Browser, by query.
+    themed: Mutex<HashMap<String, (u64, Arc<Vec<Stream>>)>>,
     list_refresh: Mutex<u64>,
     /// The last place looked up: a search repeats when new streams turn up.
     located: Mutex<Option<(String, (f64, f64, String, String))>>,
@@ -208,6 +215,7 @@ fn to_stream(s: &RbStation, via: &str, home: Option<(f64, f64)>) -> Option<Strea
         country: text(&s.countrycode),
         state: text(&s.state),
         via: via.into(),
+        about: String::new(),
         miles: home.zip(s.geo_lat.zip(s.geo_long)).map(|(h, g)| round(miles_between(h.0, h.1, g.0, g.1), 1)),
         lat: s.geo_lat,
         lon: s.geo_long,
@@ -307,7 +315,7 @@ fn probe_key(call: &str, band: &str) -> String {
 /// Add the streams that Radio Browser doesn't have. Side channels go in with the internet streams.
 fn add_directory(fcc: &mut [Placed], streams: &mut Vec<Stream>, list: &[Listed], probes: &HashMap<String, Probe>) {
     let mut by_call: HashMap<&str, Vec<&Listed>> = HashMap::new();
-    for l in list {
+    for l in list.iter().filter(|l| !l.call.is_empty()) {
         by_call.entry(&l.call).or_default().push(l);
     }
     let mut side: HashSet<String> = HashSet::new();
@@ -380,6 +388,7 @@ impl Stations {
             hosts: Mutex::new(vec![]),
             list: Mutex::new(None),
             probes: Mutex::new(None),
+            themed: Mutex::default(),
             list_refresh: Mutex::new(0),
             located: Mutex::new(None),
             fcc_refresh: Mutex::new(0),
@@ -438,7 +447,6 @@ impl Stations {
         if !force && (now().saturating_sub(time) < MAX_AGE || now().saturating_sub(*last_try) < 3600) {
             return Ok(rows.len()); // fresh, or a failed attempt less than an hour ago
         }
-        *last_try = now();
         let band = |b: &'static str| async move {
             let mut u = format!("https://transition.fcc.gov/fcc-bin/{b}q?list=4&size=9");
             if b == "fm" {
@@ -447,7 +455,11 @@ impl Stations {
             let text = self.fcc_http.get(u).send().await.and_then(|r| r.error_for_status()).map_err(err)?.bytes().await.map_err(err)?;
             Ok::<_, String>(parse_fcc(&String::from_utf8_lossy(&text)))
         };
-        let (mut fm, am) = tokio::try_join!(band("fm"), band("am")).map_err(|_| "the FCC station service isn't responding".to_string())?;
+        let (mut fm, am) = {
+            let got = tokio::try_join!(band("fm"), band("am"));
+            *last_try = now(); // set afterwards, so an interrupted download doesn't count as a try
+            got.map_err(|_| "the FCC station service isn't responding".to_string())?
+        };
         fm.extend(am);
         let mut seen = HashSet::new(); // day, night and auxiliary records are listed separately
         fm.retain(|s| seen.insert((s.call.clone(), s.freq.clone())));
@@ -473,8 +485,9 @@ impl Stations {
                 }
             }
         }
+        let got = self.rb_get("stations/search?countrycode=US&hidebroken=true&limit=100000").await;
         *last_try = now();
-        let rows: Vec<RbStation> = self.rb_get("stations/search?countrycode=US&hidebroken=true&limit=100000").await?;
+        let rows: Vec<RbStation> = got?;
         if rows.is_empty() {
             return Err("Radio Browser returned no stations".into());
         }
@@ -489,7 +502,7 @@ impl Stations {
         {
             let mut slot = self.list.lock().await;
             if slot.is_none() {
-                *slot = self.read_cache("us_directory.json");
+                *slot = self.read_cache(LIST_CACHE);
             }
             if let Some(c) = slot.as_ref() {
                 return c.rows.clone();
@@ -504,19 +517,21 @@ impl Stations {
         if !force {
             let mut slot = self.list.lock().await;
             if slot.is_none() {
-                *slot = self.read_cache("us_directory.json");
+                *slot = self.read_cache(LIST_CACHE);
             }
             if slot.as_ref().is_some_and(|c| now().saturating_sub(c.time) < MAX_AGE) || now().saturating_sub(*last_try) < 3600 {
                 return Ok(slot.as_ref().map_or(0, |c| c.rows.len()));
             }
         }
-        *last_try = now();
         let get = async { self.http.get(directory::LIST_URL).send().await?.error_for_status()?.json::<Value>().await };
-        let rows = directory::parse_list(&get.await.map_err(|_| "the station directory isn't responding".to_string())?);
+        let got = get.await;
+        *last_try = now();
+        let rows = directory::parse_list(&got.map_err(|_| "the station directory isn't responding".to_string())?);
         if rows.len() < 1000 {
             return Err("the station directory returned an incomplete list".into());
         }
-        self.write_cache("us_directory.json", &rows);
+        self.write_cache(LIST_CACHE, &rows);
+        let _ = std::fs::remove_file(self.dir.join("us_directory.json")); // the copy an older version kept
         let n = rows.len();
         *self.list.lock().await = Some(Cached { rows: Arc::new(rows), time: now() });
         Ok(n)
@@ -698,6 +713,95 @@ impl Stations {
         let rows: Vec<RbStation> = self.rb_get(&format!("stations/search?{query}")).await?;
         let mut urls = HashSet::new();
         Ok(rows.iter().filter_map(|r| to_stream(r, "", None)).filter(|s| urls.insert(s.url.clone())).collect())
+    }
+
+    /// Stations about a subject, such as Christmas: licensed ones placed where they broadcast from,
+    /// online channels, and Radio Browser's by name and tag. The two sources alternate, most popular first.
+    pub async fn themed(&self, words: &[String], tags: &[String]) -> Res<Vec<Stream>> {
+        let world = async {
+            let key = format!("{words:?}{tags:?}");
+            if let Some((time, rows)) = self.themed.lock().await.get(&key) {
+                if now().saturating_sub(*time) < 6 * 3600 {
+                    return Ok(rows.clone());
+                }
+            }
+            let query = |kind: &str, word: &String| [(kind, word.as_str()), ("order", "clickcount"), ("limit", "500")].map(|(k, v)| (k.to_string(), v.to_string()));
+            let ask: Vec<[(String, String); 3]> = words.iter().map(|w| query("name", w)).chain(tags.iter().map(|t| query("tag", t))).collect();
+            let found: Vec<Res<Vec<Stream>>> = futures_util::stream::iter(ask)
+                .map(|q| async move { self.explore(&q).await })
+                .buffered(4)
+                .collect()
+                .await;
+            let complete = found.iter().all(|f| f.is_ok());
+            if let (false, Some(Err(e))) = (found.iter().any(|f| f.is_ok()), found.first()) {
+                return Err(e.clone());
+            }
+            let mut seen = HashSet::new();
+            let rows: Arc<Vec<Stream>> = Arc::new(found.into_iter().flatten().flatten().filter(|s| seen.insert(s.url.clone())).collect());
+            if complete {
+                self.themed.lock().await.insert(key, (now(), rows.clone()));
+            }
+            Ok(rows)
+        };
+        let (world, list, fcc) = tokio::join!(world, self.list(), self.broadcast());
+        let mut by_call: HashMap<&str, Vec<&Broadcast>> = HashMap::new();
+        let fcc = fcc.map(|f| f.0).unwrap_or_default();
+        for b in fcc.iter() {
+            by_call.entry(b.call.split('-').next().unwrap_or("")).or_default().push(b);
+        }
+        let listed: Vec<Stream> = list
+            .iter()
+            .filter(|l| l.mentions(words) || l.mentions(tags))
+            .map(|l| by_call.get(l.call.as_str()).and_then(|all| all.iter().find(|b| l.is_for(b))).map_or_else(|| l.online(), |b| l.stream(b)))
+            .collect();
+        let world = match world {
+            Ok(w) => w,
+            Err(e) if listed.is_empty() => return Err(e),
+            Err(_) => Arc::default(),
+        };
+        let mut seen = HashSet::new();
+        let most = listed.len().max(world.len());
+        Ok((0..most).flat_map(|i| [listed.get(i), world.get(i)]).flatten().filter(|s| seen.insert(s.url.clone())).cloned().collect())
+    }
+
+    /// Up to `size` music stations for the radar: `mine` first, then popular ones from each source in turn.
+    pub async fn popular(&self, mine: Vec<Stream>, size: usize) -> Vec<Stream> {
+        static TALK: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(?i)\b(talk|news|sports?|podcasts?|comedy|spoken|scanner|audiobooks?|preaching|sermons?|bible|noticias|deportes)\b").unwrap());
+        let order = [("order", "clickcount"), ("limit", "1500")].map(|(k, v)| (k.to_string(), v.to_string()));
+        let (list, fcc, us, world) = tokio::join!(self.list(), self.broadcast(), self.streams(), self.explore(&order));
+        let fcc = fcc.map(|f| f.0).unwrap_or_default();
+        let mut by_call: HashMap<&str, Vec<&Broadcast>> = HashMap::new();
+        for b in fcc.iter() {
+            by_call.entry(b.call.split('-').next().unwrap_or("")).or_default().push(b);
+        }
+        let listed = list.iter().filter(|l| !TALK.is_match(&l.genre)).map(|l| {
+            by_call.get(l.call.as_str()).and_then(|all| all.iter().find(|b| l.is_for(b))).map_or_else(|| l.online(), |b| l.stream(b))
+        });
+        let us = us.unwrap_or_default();
+        let mut us: Vec<&RbStation> = us.iter().filter(|s| !TALK.is_match(s.tags.as_deref().unwrap_or(""))).collect();
+        us.sort_by_key(|s| std::cmp::Reverse(s.votes));
+        let world = world.unwrap_or_default().into_iter().filter(|s| !TALK.is_match(&s.tags));
+        let mut sources: [Box<dyn Iterator<Item = Stream> + Send>; 3] = [Box::new(listed), Box::new(us.into_iter().filter_map(|s| to_stream(s, "", None))), Box::new(world)];
+        let (mut urls, mut names) = (HashSet::new(), HashSet::new());
+        let mut out: Vec<Stream> = mine.into_iter().filter(|s| urls.insert(s.url.clone())).collect();
+        loop {
+            let mut ended = 0;
+            for source in &mut sources {
+                // One program is often listed many times, such as a network under each of its transmitters.
+                let next = source.find(|s| {
+                    let name = s.name.to_lowercase();
+                    let shared = s.via.is_empty() || s.url.contains("emfcdn");
+                    !urls.contains(&s.url) && (!shared || names.insert(name)) && urls.insert(s.url.clone())
+                });
+                match next {
+                    Some(s) if out.len() < size => out.push(s),
+                    _ => ended += 1,
+                }
+            }
+            if ended == 3 {
+                return out;
+            }
+        }
     }
 }
 

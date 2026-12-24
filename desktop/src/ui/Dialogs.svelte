@@ -53,7 +53,8 @@
       </button>
     {/each}
   </div>
-  {#if look.now.scenery}<label class="check" style="margin-top:12px"><input type="checkbox" bind:checked={store.settings.lively} onchange={() => store.save()} /> Falling snow and twinkling lights</label>{/if}
+  {#if look.now.scenery}<label class="check" style="margin-top:12px"><input type="checkbox" bind:checked={store.settings.lively} onchange={() => store.save()} /> Falling snow and moving scenery</label>
+    {#if look.now.id === 'christmas'}<label class="check" style="margin-top:8px"><input type="checkbox" bind:checked={store.settings.village} onchange={() => store.save()} /> The village above the player</label>{/if}{/if}
   <h3><label for="theme">Light or dark</label></h3>
   <select class="field" id="theme" bind:value={store.settings.theme} onchange={() => store.save()}>
     <option value="system">Match Windows</option><option value="light">Light</option><option value="dark">Dark</option>

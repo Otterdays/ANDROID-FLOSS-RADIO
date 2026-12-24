@@ -1,4 +1,5 @@
 import type { Component } from 'svelte';
+import type { Stream } from '../lib/types';
 
 /** Every colour the interface uses. Defaults are in app.css; a theme sets the ones it changes. */
 export type Token =
@@ -9,6 +10,16 @@ export type Token =
   | '--needle' | '--mark-off' | '--grille-off' // needle, silent stations, unlit speaker holes
   | '--accent' | '--paper' | '--raised' | '--ink' | '--soft' | '--line' | '--hover' | '--border' // list and dialogs
   | '--land' | '--water'; // map
+
+/** A tab in the header with the season's stations. */
+export interface Stations {
+  /** Lower-case words that mark a station as the season's by its name, and by its tags. */
+  words: string[];
+  tags: string[];
+  /** Tagged stations to leave out, when their name doesn't mention the season. */
+  skip?: RegExp;
+  moods: { name: string; test: (s: Stream, text: string) => boolean }[];
+}
 
 export interface Theme {
   id: string;
@@ -24,7 +35,7 @@ export interface Theme {
   /** Drawn behind the player's controls. */
   player?: Component;
   /** Gives the theme its own on/off button in the header between two dates (MM-DD, may span New Year). */
-  season?: { from: string; to: string; icon: string; greeting: string; tag: string; tagLabel: string };
+  season?: { from: string; to: string; icon: string; greeting: string; stations?: Stations };
 }
 
 export function inSeason(t: Theme, now = new Date()): boolean {

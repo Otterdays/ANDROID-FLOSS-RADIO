@@ -1,5 +1,6 @@
 import type { Theme } from '../theme';
 import Scenery from './Scenery.svelte';
+import { stations } from './stations';
 import Village from './Village.svelte';
 
 /** Evergreen lacquer, a midnight dial and warm bulbs. */
@@ -54,7 +55,6 @@ export default {
     to: '01-06',
     icon: 'M12 2.500L7.500 8.500h2.200L6 13.500h2.600L4.500 18.500h15L15.400 13.500H18L14.300 8.500h2.200zM12 18.500V22',
     greeting: 'Merry Christmas! The dial is strung with lights.',
-    tag: 'christmas',
-    tagLabel: 'Find Christmas stations',
+    stations,
   },
 } satisfies Theme as Theme;

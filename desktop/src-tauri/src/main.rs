@@ -2,6 +2,7 @@
 mod audio;
 mod directory;
 mod library;
+mod radar;
 mod server;
 mod stations;
 

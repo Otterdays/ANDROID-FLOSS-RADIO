@@ -11,11 +11,15 @@
   import Menu from './ui/Menu.svelte';
   import Near from './ui/Near.svelte';
   import PlayerBar from './ui/PlayerBar.svelte';
+  import Radar from './ui/Radar.svelte';
+  import Season from './ui/Season.svelte';
   import World from './ui/World.svelte';
   import { dress, look } from './themes/index.svelte';
 
-  const VIEWS: [View, string][] = [['near', 'Near you'], ['world', 'Worldwide'], ['favorites', 'Presets'], ['history', 'History'], ['library', 'Library']];
+  const VIEWS: [View, string][] = [['near', 'Near you'], ['radar', 'Radar'], ['world', 'Worldwide'], ['favorites', 'Presets'], ['history', 'History'], ['library', 'Library']];
   const RADII = [10, 25, 50, 75, 100, 150, 200, 300, 500, 1000, NATIONWIDE];
+  // The seasonal tab may be the last one used in a season that's now over.
+  const view = $derived(store.view === 'season' && !look.offer?.season?.stations ? 'near' : store.view);
   let dialogs: Dialogs;
   let failed = $state('');
   store.load().then(() => player.setVolume(), (e) => (failed = e.message));
@@ -65,7 +69,12 @@
   <header class="shell" data-part="header">
     <span class="mark">FLOSS Radio</span>
     <nav aria-label="Main">
-      {#each VIEWS as [id, name]}<button aria-current={store.view === id ? 'page' : undefined} onclick={() => store.go(id)}>{name}</button>{/each}
+      {#each VIEWS as [id, name]}
+        <button aria-current={view === id ? 'page' : undefined} onclick={() => store.go(id)}>{name}</button>
+        {#if id === 'radar' && look.offer?.season?.stations}
+          <button class="seasonal" aria-current={view === 'season' ? 'page' : undefined} onclick={() => store.go('season')}>{look.offer.name}</button>
+        {/if}
+      {/each}
     </nav>
     <form onsubmit={(e) => { e.preventDefault(); locate(); }}>
       <input class="place" placeholder="ZIP or city, ST" aria-label="Your location" bind:value={store.settings.place} />
@@ -93,10 +102,12 @@
   <main>
     {#if failed}<div class="empty"><h2>FLOSS Radio couldn’t start</h2><p>{failed}</p></div>
     {:else if !store.ready}<div></div>
-    {:else if store.view === 'near'}<Near />
-    {:else if store.view === 'world'}<World />
-    {:else if store.view === 'favorites'}<Favorites />
-    {:else if store.view === 'history'}<History />
+    {:else if view === 'near'}<Near />
+    {:else if view === 'radar'}<Radar />
+    {:else if view === 'season'}<Season theme={look.offer!} />
+    {:else if view === 'world'}<World />
+    {:else if view === 'favorites'}<Favorites />
+    {:else if view === 'history'}<History />
     {:else}<Library />{/if}
   </main>
 
@@ -121,8 +132,8 @@
   .shell { background: var(--shell); color: var(--shell-ink); }
   header { display: flex; align-items: center; gap: 18px; padding: 10px 20px; }
   .mark { font-size: 21px; font-weight: 800; font-stretch: 122%; letter-spacing: -0.02em; white-space: nowrap; }
-  nav { display: flex; flex: 1; gap: 2px; }
-  nav button { height: 38px; padding: 0 12px; border-radius: 8px; font-weight: 550; white-space: nowrap; }
+  nav { display: flex; flex: 1; gap: 2px; overflow-x: auto; scrollbar-width: none; }
+  nav button { flex: none; height: 38px; padding: 0 12px; border-radius: 8px; font-weight: 550; white-space: nowrap; }
   nav button:hover { background: var(--shell-deep); }
   nav button[aria-current] { background: var(--shell-ink); color: var(--nav-ink); }
   form { display: flex; gap: 6px; }
@@ -153,5 +164,6 @@
     .presets { overflow-x: auto; scrollbar-width: none; }
     .presets button { flex: 1 0 96px; }
   }
+  @media (max-width: 1160px) { header:has(.seasonal) .mark { display: none; } }
   @media (max-width: 940px) { .mark { display: none; } nav button { padding: 0 7px; font-size: 14px; } .find { padding: 0 10px; } }
 </style>

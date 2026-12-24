@@ -15,6 +15,7 @@ const DAY: u64 = 24 * 3600;
 
 #[derive(Clone, Serialize, Deserialize)]
 pub struct Listed {
+    /// Empty for channels that are only online.
     pub call: String,
     /// "HD2" and so on for digital side channels, otherwise empty.
     pub sub: String,
@@ -24,6 +25,8 @@ pub struct Listed {
     pub url: String,
     pub genre: String,
     pub site: String,
+    /// The station's own one-line description.
+    pub about: String,
 }
 
 /// "WMMR-FM", "WMMRFM" and "WMMR" are the same station. Returns the letters and any HD channel.
@@ -41,7 +44,7 @@ pub fn split_call(raw: &str) -> Option<(String, String)> {
 pub fn parse_list(v: &Value) -> Vec<Listed> {
     let text = |v: &Value| v.as_str().unwrap_or("").trim().to_string();
     v["hits"].as_array().into_iter().flatten().filter_map(|h| {
-        let (call, sub) = split_call(h["callLetters"].as_str()?)?;
+        let (call, sub) = split_call(h["callLetters"].as_str()?).unwrap_or_default();
         let s = &h["streams"];
         let url = ["secure_shoutcast_stream", "shoutcast_stream", "secure_pls_stream", "pls_stream", "secure_hls_stream", "hls_stream"]
             .iter()
@@ -55,22 +58,36 @@ pub fn parse_list(v: &Value) -> Vec<Listed> {
             url: url.into(),
             genre: h["genres"].as_array().into_iter().flatten().filter_map(|g| g["name"].as_str()).collect::<Vec<_>>().join(","),
             site: text(&h["website"]),
+            about: text(&h["description"]),
         })
     }).collect()
 }
 
 impl Listed {
-    pub fn stream(&self, b: &Broadcast) -> Stream {
+    /// Whether the station describes itself with one of these lower-case words.
+    pub fn mentions(&self, words: &[String]) -> bool {
+        let text = format!("{} {} {}", self.name, self.about, self.genre).to_lowercase();
+        words.iter().any(|w| text.contains(w.as_str()))
+    }
+
+    pub fn online(&self) -> Stream {
         Stream {
             name: self.name.clone(),
             url: self.url.clone(),
             tags: self.genre.to_lowercase(),
             homepage: if self.site.is_empty() || self.site.starts_with("http") { self.site.clone() } else { format!("https://{}", self.site) },
             country: "US".into(),
+            about: self.about.clone(),
+            ..Default::default()
+        }
+    }
+
+    pub fn stream(&self, b: &Broadcast) -> Stream {
+        Stream {
             via: if self.sub.is_empty() { b.call.clone() } else { self.sub.clone() },
             lat: Some(b.lat),
             lon: Some(b.lon),
-            ..Default::default()
+            ..self.online()
         }
     }
 
@@ -192,5 +209,17 @@ mod tests {
         assert!(l[0].is_for(&b));
         b.freq = "99.5 MHz".into();
         assert!(!l[0].is_for(&b));
+    }
+
+    #[test]
+    fn online_channels_are_kept_and_searchable() {
+        let v = serde_json::json!({"hits":[
+            {"callLetters":"IHCK-FL","name":"Christmas Kids","description":"Holiday Hits for Kids","genres":[{"name":"Holiday"}],"streams":{"shoutcast_stream":"http://a/k"}},
+            {"callLetters":"WXYZ-FM","band":"FM","freq":"98.9","name":"Mix 98.9","description":"News and hits","streams":{"shoutcast_stream":"http://a/m"}}]});
+        let l = parse_list(&v);
+        assert_eq!((l.len(), l[0].call.as_str(), l[1].call.as_str()), (2, "", "WXYZ"));
+        let words = ["christmas".to_string()];
+        assert!(l[0].mentions(&words) && !l[1].mentions(&words));
+        assert_eq!(l[0].online().about, "Holiday Hits for Kids");
     }
 }

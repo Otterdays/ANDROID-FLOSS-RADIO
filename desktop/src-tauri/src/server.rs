@@ -2,7 +2,8 @@
 //! It listens on 127.0.0.1 only, and every path starts with a random token.
 use crate::audio::{self, Live};
 use crate::library;
-use crate::stations::{err, Res, Stations};
+use crate::radar::Radar;
+use crate::stations::{err, Res, Stations, Stream};
 use axum::extract::{Query, Request, State};
 use axum::http::{header, HeaderMap, StatusCode, Uri};
 use axum::response::{IntoResponse, Response};
@@ -24,6 +25,7 @@ pub struct App {
     pub dir: PathBuf,
     pub stations: Stations,
     pub live: Arc<Mutex<Live>>,
+    radar: Arc<Radar>,
     audio_http: reqwest::Client,
     state: Mutex<Value>,
     pub window: OnceLock<tauri::AppHandle>,
@@ -55,6 +57,7 @@ impl App {
             stations: Stations::new(dir.clone()),
             dir,
             live: Default::default(),
+            radar: Radar::new(),
             audio_http: reqwest::Client::builder()
                 .user_agent("FLOSS-Radio/2.0")
                 .connect_timeout(Duration::from_secs(12))
@@ -143,6 +146,48 @@ async fn discover(State(app): S, Json(mut wanted): Json<Vec<(String, String, Str
 async fn explore(State(app): S, Query(q): Q) -> Result<Response, Fail> {
     let params: Vec<_> = q.into_iter().collect();
     Ok(Json(app.stations.explore(&params).await?).into_response())
+}
+
+/// Stations about a subject: `words` to find in names, `tags` to find in genres, comma separated.
+async fn themed(State(app): S, Query(q): Q) -> Result<Response, Fail> {
+    let split = |text: &str| text.to_lowercase().split(',').map(|w| w.trim().to_string()).filter(|w| w.len() > 2).take(24).collect::<Vec<String>>();
+    let (words, tags) = (split(arg(&q, "words")), split(arg(&q, "tags")));
+    Ok(Json(app.stations.themed(&words, &tags).await?).into_response())
+}
+
+#[derive(Deserialize)]
+struct Aim {
+    /// Presets and local stations, which come first.
+    mine: Vec<Stream>,
+    size: usize,
+}
+
+async fn radar_aim(State(app): S, Json(mut a): Json<Aim>) -> Json<usize> {
+    a.mine.truncate(500);
+    let stations = app.stations.popular(a.mine, a.size.min(6000)).await;
+    Json(app.radar.aim(stations))
+}
+
+#[derive(Deserialize)]
+struct Ask {
+    since: u64,
+    hot: Vec<String>,
+    background: bool,
+}
+
+async fn radar_read(State(app): S, Json(a): Json<Ask>) -> Response {
+    Json(app.radar.read(a.since, a.hot, a.background)).into_response()
+}
+
+async fn radar_confirm(State(app): S, Json(urls): Json<Vec<String>>) -> Response {
+    Json(app.radar.confirm(urls).await).into_response()
+}
+
+/// Flash the taskbar button, if the window isn't in front.
+async fn attention(State(app): S) {
+    if let Some(w) = app.window.get().and_then(|h| tauri::Manager::get_webview_window(h, "main")) {
+        let _ = w.request_user_attention(Some(tauri::UserAttentionType::Informational));
+    }
 }
 
 async fn countries(State(app): S) -> Result<Response, Fail> {
@@ -297,7 +342,12 @@ pub fn router(app: Arc<App>, token: &str) -> Router {
         .route("/api/lookup", get(lookup))
         .route("/api/discover", post(discover))
         .route("/api/explore", get(explore))
+        .route("/api/themed", get(themed))
         .route("/api/countries", get(countries))
+        .route("/api/radar/aim", post(radar_aim))
+        .route("/api/radar", post(radar_read))
+        .route("/api/radar/confirm", post(radar_confirm))
+        .route("/api/attention", post(attention))
         .route("/api/refresh", post(refresh))
         .route("/api/played", post(played))
         .route("/api/live", get(|State(a): S| async move { Json(a.live.lock().unwrap().status()) }))

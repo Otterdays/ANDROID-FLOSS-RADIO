@@ -10,6 +10,7 @@ use std::fs::File;
 use std::io::Write;
 use std::path::PathBuf;
 use std::pin::Pin;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
@@ -291,6 +292,56 @@ impl Drop for Hangup {
     }
 }
 
+/// Follow playlists until there is audio. Fails with "hls" for streams only an HLS player can open.
+async fn open_audio(http: &reqwest::Client, url: &str) -> Result<Upstream, String> {
+    let mut url = Url::parse(url).map_err(|_| "That stream address isn't valid")?;
+    for _ in 0..4 {
+        if !matches!(url.scheme(), "http" | "https") {
+            return Err("That stream type isn't supported".into());
+        }
+        let up = connect(http, &url).await?;
+        if !is_playlist(&up.content_type, &up.url) {
+            if up.content_type.starts_with("text/html") {
+                return Err("The station's address leads to a web page, not audio".into());
+            }
+            return Ok(up);
+        }
+        let base = up.url.clone();
+        let text = read_text(up.body).await?;
+        if text.contains("#EXT-X-") {
+            return Err("hls".into()); // the page switches to its HLS player
+        }
+        url = first_entry(&text, &base).ok_or("The station's playlist is empty")?;
+    }
+    Err("The station's playlist never leads to audio".into())
+}
+
+pub enum NoTitle {
+    /// The stream has no titles, or carries them in a way this can't read.
+    Never,
+    Failed,
+}
+
+/// Listen just long enough to read the current title, then hang up. `None` when nothing was announced.
+pub async fn title(http: &reqwest::Client, url: &str, bytes: &AtomicU64) -> Result<Option<String>, NoTitle> {
+    let mut up = open_audio(http, url).await.map_err(|e| if e == "hls" { NoTitle::Never } else { NoTitle::Failed })?;
+    if up.metaint == 0 {
+        return Err(NoTitle::Never);
+    }
+    let mut icy = Icy::new(up.metaint);
+    let mut read = 0;
+    // A station that sends its title only when it changes leaves the other blocks empty.
+    while read < up.metaint * 3 + 8192 && read < 200_000 {
+        let Some(Ok(chunk)) = up.body.next().await else { return Err(NoTitle::Failed) };
+        read += chunk.len();
+        bytes.fetch_add(chunk.len() as u64, Ordering::Relaxed);
+        if let (_, Some(title)) = icy.feed(&chunk) {
+            return Ok(Some(title).filter(|t| !t.is_empty()));
+        }
+    }
+    Ok(None)
+}
+
 pub async fn stream(http: &reqwest::Client, live: Arc<Mutex<Live>>, url: &str, sid: u64) -> Response {
     {
         let mut l = live.lock().unwrap();
@@ -298,37 +349,10 @@ pub async fn stream(http: &reqwest::Client, live: Arc<Mutex<Live>>, url: &str, s
         l.sid = sid;
         l.title.clear();
     }
-    let Ok(mut url) = Url::parse(url) else { return fail("That stream address isn't valid") };
-    let mut up = None;
-    for _ in 0..4 {
-        if !matches!(url.scheme(), "http" | "https") {
-            return fail("That stream type isn't supported");
-        }
-        let u = match connect(http, &url).await {
-            Ok(u) => u,
-            Err(e) => return fail(e),
-        };
-        if !is_playlist(&u.content_type, &u.url) {
-            up = Some(u);
-            break;
-        }
-        let base = u.url.clone();
-        let text = match read_text(u.body).await {
-            Ok(t) => t,
-            Err(e) => return fail(e),
-        };
-        if text.contains("#EXT-X-") {
-            return fail("hls"); // the page switches to its HLS player
-        }
-        match first_entry(&text, &base) {
-            Some(next) => url = next,
-            None => return fail("The station's playlist is empty"),
-        }
-    }
-    let Some(up) = up else { return fail("The station's playlist never leads to audio") };
-    if up.content_type.starts_with("text/html") {
-        return fail("The station's address leads to a web page, not audio");
-    }
+    let up = match open_audio(http, url).await {
+        Ok(up) => up,
+        Err(e) => return fail(e),
+    };
     let (ct, ext) = normal_type(&up.content_type);
     {
         let mut l = live.lock().unwrap();

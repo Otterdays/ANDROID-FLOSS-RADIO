@@ -1,7 +1,7 @@
 import { api } from './api';
 import { keyOf, nameOf, NATIONWIDE, type Area, type Broadcast, type HistoryEntry, type Item, type Station, type Stream } from './types';
 
-export type View = 'near' | 'world' | 'favorites' | 'history' | 'library';
+export type View = 'near' | 'radar' | 'season' | 'world' | 'favorites' | 'history' | 'library';
 const HISTORY_MAX = 1000;
 
 export interface Alarm {
@@ -20,6 +20,8 @@ const defaults = {
   everyday: 'tomato',
   /** Moving scenery, such as snow. */
   lively: !matchMedia('(prefers-reduced-motion: reduce)').matches,
+  /** The Christmas theme's village, which takes some room from the list. */
+  village: true,
   theme: 'system' as 'system' | 'light' | 'dark',
   /** Percent of the size Windows asks for; 0 is automatic. */
   size: 0,
@@ -29,6 +31,12 @@ const defaults = {
   static: true,
   spectrum: !matchMedia('(prefers-reduced-motion: reduce)').matches,
   view: 'near' as View,
+  /** Artists and songs the radar looks out for, whether it does, and whether it tunes in by itself. */
+  watch: [] as string[],
+  watchOn: true,
+  watchTune: false,
+  /** How many stations the radar covers. */
+  reach: 2000,
   alarm: { on: false, time: '07:00', item: null, fired: '' } as Alarm,
 };
 
@@ -63,6 +71,15 @@ class Store {
   refreshing = $state(false);
   refreshNote = $state('');
   dataTime = $state(0);
+
+  /** The seasonal tab's stations, and the ones it is showing. */
+  season = $state.raw<Stream[]>([]);
+  seasonShown = $state.raw<Stream[]>([]);
+  seasonBusy = $state(false);
+  seasonError = $state('');
+
+  /** The best station for each song on the radar tab. */
+  radarShown = $state.raw<Station[]>([]);
 
   world = $state.raw<Stream[]>([]);
   worldQuery = $state({ name: '', tag: '', countrycode: '', order: 'clickcount' });
@@ -223,6 +240,22 @@ class Store {
     }
   }
   #offset = 0;
+
+  #seasonOf = '';
+  async loadSeason(id: string, words: string[], tags: string[]) {
+    if (this.seasonBusy || (this.#seasonOf === id && this.season.length)) return;
+    this.seasonBusy = true;
+    this.seasonError = '';
+    this.season = [];
+    try {
+      this.season = await api.themed(words, tags);
+      this.#seasonOf = id;
+    } catch (e) {
+      this.seasonError = (e as Error).message;
+    } finally {
+      this.seasonBusy = false;
+    }
+  }
 
   exploreTag(tag: string) {
     this.worldQuery = { name: '', tag, countrycode: '', order: 'clickcount' };

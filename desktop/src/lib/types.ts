@@ -11,6 +11,8 @@ export interface Stream {
   country: string;
   state: string;
   via: string;
+  /** The station's own one-line description. */
+  about?: string;
   miles: number | null;
   lat: number | null;
   lon: number | null;
@@ -83,6 +85,11 @@ export const titleCase = (s: string) => {
 export const nameOf = (i: Item) =>
   i.kind === 'track' ? i.title : i.kind === 'stream' ? i.name : `${i.call} ${parseFloat(i.freq)}`;
 export const milesText = (m: number | null) => (m == null ? '' : m < 10 ? `${m.toFixed(1)} mi` : `${Math.round(m).toLocaleString()} mi`);
+export function milesBetween(lat1: number, lon1: number, lat2: number, lon2: number): number {
+  const rad = Math.PI / 180;
+  const a = Math.sin(((lat2 - lat1) * rad) / 2) ** 2 + Math.cos(lat1 * rad) * Math.cos(lat2 * rad) * Math.sin(((lon2 - lon1) * rad) / 2) ** 2;
+  return 7917.6 * Math.asin(Math.sqrt(a));
+}
 export const clock = (s: number) => {
   s = Math.max(0, Math.floor(s || 0));
   const h = Math.floor(s / 3600);

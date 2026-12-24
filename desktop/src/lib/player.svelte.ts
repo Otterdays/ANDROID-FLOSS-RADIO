@@ -15,6 +15,8 @@ class Player {
   status = $state<Status>('idle');
   message = $state('');
   song = $state('');
+  /** What the station announces right now: like `song`, but empty during ads. */
+  title = $state('');
   hls = $state(false);
   recording = $state.raw<Live['recording']>(null);
   muted = $state(false);
@@ -120,6 +122,7 @@ class Player {
 
   #open(s: Stream) {
     this.stream = s;
+    this.title = '';
     this.#heard = false;
     this.#listen();
   }
@@ -340,7 +343,7 @@ class Player {
 
   surprise() {
     const near = store.area ? [...store.area.broadcast.filter((b) => b.online.length), ...store.area.streams] : [];
-    const list: Item[] = store.view === 'world' && store.world.length ? store.world : store.view === 'favorites' && store.favorites.length ? store.favorites : near.length ? near : store.world;
+    const list: Item[] = store.view === 'radar' && store.radarShown.length ? store.radarShown : store.view === 'season' && store.seasonShown.length ? store.seasonShown : store.view === 'world' && store.world.length ? store.world : store.view === 'favorites' && store.favorites.length ? store.favorites : near.length ? near : store.world;
     if (!list.length) return store.say('Set your location or search worldwide first');
     this.play(this.#random(list), list);
   }
@@ -402,6 +405,7 @@ class Player {
       if (f.ok) store.say('Recording saved to your library', { label: 'Show file', run: () => api.reveal(f.path).catch((e) => store.say(e.message)) });
       else store.say('Nothing was recorded: no audio arrived');
     }
+    if (l.sid === this.#sid && this.live) this.title = l.title;
     if (l.sid === this.#sid && this.live && l.title && l.title !== this.song && this.status === 'playing') {
       this.song = l.title;
       store.log(this.item as Station, l.title);

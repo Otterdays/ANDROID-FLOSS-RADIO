@@ -24,7 +24,7 @@ class Look {
     if (!season) return;
     if (t.scenery && !s.lively) store.say(season.greeting, { label: 'Let it snow', run: () => ((s.lively = true), store.save()) });
     else
-      store.say(season.greeting, { label: season.tagLabel, run: () => store.exploreTag(season.tag) });
+      store.say(season.greeting, season.stations && { label: `Find ${t.name} stations`, run: () => store.go('season') });
   }
   toggle(t: Theme) {
     this.wear(this.now.id === t.id ? (byId(store.settings.everyday) ?? everyday[0]) : t);

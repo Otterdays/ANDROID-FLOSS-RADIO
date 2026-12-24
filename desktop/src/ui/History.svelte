@@ -1,6 +1,7 @@
 <script lang="ts">
   import { player } from '../lib/player.svelte';
   import { store } from '../lib/store.svelte';
+  import { radar } from '../lib/radar.svelte';
   import type { HistoryEntry } from '../lib/types';
   import { copy, openWeb } from './actions.svelte';
 
@@ -45,6 +46,7 @@
             <button class="link clip" onclick={() => player.play(e.item)}>{e.station}</button>
             <span class="acts">
               {#if e.song}
+                <button class="link" onclick={() => radar.search(e.song)}>On now?</button>
                 <button class="link" onclick={() => openWeb(`https://www.youtube.com/results?search_query=${encodeURIComponent(e.song)}`)}>Find on YouTube</button>
                 <button class="link" onclick={() => copy(e.song)}>Copy</button>
               {/if}
@@ -62,7 +64,7 @@
 <style>
   .scroll { overflow-y: auto; padding: 0 20px 20px; }
   h2 { font-size: 16px; font-weight: 650; padding: 18px 0 6px; }
-  .entry { display: grid; grid-template-columns: 80px minmax(0, 2fr) minmax(0, 1fr) 190px; gap: 12px; align-items: baseline; padding: 9px 0; border-top: 1px solid var(--line); }
+  .entry { display: grid; grid-template-columns: 80px minmax(0, 2fr) minmax(0, 1fr) 260px; gap: 12px; align-items: baseline; padding: 9px 0; border-top: 1px solid var(--line); }
   .entry b { font-weight: 600; user-select: text; -webkit-user-select: text; }
   .entry > .link { text-align: left; }
   .acts { display: flex; gap: 14px; justify-content: flex-end; font-size: 14px; }

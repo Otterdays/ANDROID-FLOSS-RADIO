@@ -26,6 +26,21 @@ export interface Live {
   finished: { path: string; bytes: number; ok: boolean } | null;
 }
 
+export interface RadarSong {
+  artist: string;
+  title: string;
+  after: number;
+  end: number;
+}
+export interface RadarUpdate {
+  rev: number;
+  total: number;
+  checked: number;
+  bytes: number;
+  now: number;
+  rows: { url: string; station: Stream | null; song: RadarSong | null; checked: number }[];
+}
+
 export const api = {
   state: () => call<any>('state'),
   saveState: (s: unknown) => call<null>('state', 'PUT', s),
@@ -39,6 +54,15 @@ export const api = {
   /** Ask the streaming networks about stations no list has. */
   discover: (rows: Broadcast[]) => call<Record<string, Stream>>('discover', 'POST', rows.map((b) => [b.call, b.type, b.owner])),
   explore: async (q: Record<string, string | number>) => streams(await call<Stream[]>(`explore?${qs(q)}`)),
+  /** Stations about a subject, found by name and by tag. */
+  themed: async (words: string[], tags: string[]) => streams(await call<Stream[]>(`themed?${qs({ words: words.join(), tags: tags.join() })}`)),
+  /** Choose the radar's stations, your own first. Answers with how many there are. */
+  radarAim: (mine: Stream[], size: number) => call<number>('radar/aim', 'POST', { mine, size }),
+  /** What changed on the radar. Asking keeps it running. */
+  radar: (since: number, hot: string[], background: boolean) => call<RadarUpdate>('radar', 'POST', { since, hot, background }),
+  /** What a few stations are playing this second. Null is no song; a missing one didn't answer. */
+  radarConfirm: (urls: string[]) => call<Record<string, RadarSong | null>>('radar/confirm', 'POST', urls),
+  attention: () => call<null>('attention', 'POST'),
   countries: () => call<{ name: string; iso_3166_1: string; stationcount: number }[]>('countries'),
   refresh: (force: boolean) =>
     call<{ broadcast: number | null; streams: number | null; errors: string[]; broadcastUpdated: number }>(`refresh${force ? '?force=1' : ''}`, 'POST'),
