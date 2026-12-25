@@ -1,21 +1,26 @@
 <script lang="ts">
   import { player } from '../../lib/player.svelte';
   import { store } from '../../lib/store.svelte';
-  import { crowd, recast, scenes, type Actor, type Ball, type Door, type Mood } from './life';
-  import { animal, person, rest } from './people';
-  import { asleep, bench, bulb, carriage, engine, hands, opened, shadowOf, DEPTH, HEIGHT, house, lamp, pine, presents, sleigh, snowman, stall, star, tower, turned, type Bulb, type House } from './town';
-  import { DEEP, GLOW, Mesh, painter, random, SHADOW, UP, WHITE } from './voxel';
+  import { NEEDS, Village, type Door, type Folk } from './brain';
+  import { embody } from './life';
+  import { animal, Face, person, rest, strike, thing } from './people';
+  import { plan } from './plan';
+  import { asleep, bench, BUBBLE, bulb, carriage, engine, hands, opened, shadowOf, sled, DEPTH, hearth, HEIGHT, house, ICONS, lamp, pine, presents, sleigh, snowman, stall, star, tower, turned, type Bulb, type House } from './town';
+  import { Bodies, DEEP, GLOW, Mesh, painter, random, SHADOW, UP, WHITE } from './voxel';
 
   let canvas = $state<HTMLCanvasElement>(); // the people and buildings
   let ground = $state<HTMLCanvasElement>(); // the sky and snow behind them
   let lost = $state(0);
   let w = $state(0);
   let h = $state(0);
-  let poke: (x: number, y: number) => void = () => {};
   let mouse: { x: number; y: number } | null = null;
-
-  const FIRST = ['square', 'market', 'pond', 'choir', 'santa', 'snowman', 'snowfight', 'bench', 'toys'];
-  const AGAIN = ['bench', 'choir', 'snowfight', 'market', 'snowman', 'pond', 'toys'];
+  /** Click someone to meet them. */
+  let pick: (x: number, y: number) => void = () => {};
+  interface Card { id: number; left: number; name: string; who: string; feeling: string; doing: string; because: string; needs: { name: string; v: number }[]; friends: { name: string; how: string }[]; memories: string[] }
+  let card = $state.raw<Card | null>(null);
+  let met = -1;
+  const LABEL = { warm: 'Warm', fed: 'Fed', rested: 'Rested', company: 'Company', fun: 'Fun', useful: 'Useful' };
+  const JOB = { cocoa: 'cocoa seller', toys: 'toy seller', santa: 'the one and only', music: 'musician', post: 'letter carrier', shovel: 'snow clearer' };
 
   // The graphics card can restart, after sleep for instance.
   $effect(() => {
@@ -33,7 +38,6 @@
     const moving = store.settings.lively;
     const paint = painter(canvas);
     if (!paint) return;
-    recast();
     const dpr = Math.max(1, devicePixelRatio || 1);
     for (const c of [canvas, ground]) [c.width, c.height] = [Math.round(w * dpr), Math.round(h * dpr)];
     const s = h / HEIGHT; // pixels per unit
@@ -116,51 +120,52 @@
       if (r() < 0.5) town.add(pine(13 + r() * 9).boxes, x, 11, 1, r());
     }
 
-    // Scenes side by side, as many as fit, with the spare room shared out
-    const cast: Actor[] = [];
-    const balls: Ball[] = [];
-    const chosen: string[] = [];
-    let used = 0;
-    for (const name of [...FIRST, ...AGAIN, ...AGAIN, ...AGAIN]) if (used + scenes[name].width + 10 <= W) (chosen.push(name), (used += scenes[name].width + 10));
-    const gap = (W - used) / Math.max(1, chosen.length);
-    let at = gap / 2;
-    const lamps: { x: number; z: number }[] = [];
-    // The square belongs in the middle.
-    const order = chosen.length > 3 ? [...chosen.slice(1, 1 + (chosen.length >> 1)), chosen[0], ...chosen.slice(1 + (chosen.length >> 1))] : chosen;
-    order.forEach((name, i) => {
-      const scene = scenes[name];
-      const x = at + scene.width / 2 + 5;
-      at += scene.width + 10 + gap;
-      if (scene.still === 'tree') {
+    // What there is to do, and what it looks like
+    const { places, blocks, things } = plan(W);
+    const lamps = things.filter((o) => o.what === 'lamp');
+    const fires = things.filter((o) => o.what === 'fire');
+    for (const { what, x, z } of things) {
+      if (what === 'tree') {
         const t = pine(58, true, 0.27);
-        town.add(t.boxes, x, 29);
-        town.add(star.map((o) => ({ ...o, y: o.y + 61 })), x, 29);
-        town.add(presents(3), x, 46);
-        t.bulbs.forEach((p, j) => bulbs.push(bulb({ x: x + p.x, y: p.y, z: 29 + p.z }, j)));
+        town.add(t.boxes, x, z);
+        town.add(star.map((o) => ({ ...o, y: o.y + 61 })), x, z);
+        town.add(presents(3), x, z + 17);
+        t.bulbs.forEach((p, j) => bulbs.push(bulb({ x: x + p.x, y: p.y, z: z + p.z }, j)));
       }
-      if (scene.still === 'pond') {
+      if (what === 'pond') {
         for (const [k, c] of [[1.09, '#f3f8fc'], [1.03, '#8fb2cf'], [1, '#a9cbe4']] as const) {
           b.fillStyle = c;
-          for (let z = -22; z < 22; z += 2) { const half = Math.floor((Math.sqrt(Math.max(0, 1 - (z / 22 / k) ** 2)) * 50 * k) / 3) * 3; b.fillRect(sx(x - half), sy(0, 40 + z), half * 2 * s, 2 * DEEP * s + 0.6); }
+          for (let q = -22; q < 22; q += 2) { const half = Math.floor((Math.sqrt(Math.max(0, 1 - (q / 22 / k) ** 2)) * 50 * k) / 3) * 3; b.fillRect(sx(x - half), sy(0, z + q), half * 2 * s, 2 * DEEP * s + 0.6); }
         }
         b.fillStyle = '#d6e9f6';
-        for (let j = 0; j < 26; j++) b.fillRect(sx(x - 32 + r() * 56), sy(0, 26 + r() * 28), (3 + r() * 9) * s, 0.7 * s);
+        for (let j = 0; j < 26; j++) b.fillRect(sx(x - 32 + r() * 56), sy(0, z - 14 + r() * 28), (3 + r() * 9) * s, 0.7 * s);
       }
-      if (scene.still === 'stall' || scene.still === 'stall2') town.add(stall(scene.still === 'stall' ? 1 + (i % 2) * 2 : 2), x, 30);
-      if (scene.still === 'sleigh') town.add(sleigh, x - 18, 30, 1, 0.25);
-      if (scene.still === 'bench') town.add(bench, x, 32);
-      if (scene.still === 'snowman') town.add(snowman(), x, 34, 1, 0.15);
-      cast.push(...scene.actors(x, balls));
-      lamps.push({ x: at - gap / 2 - 1, z: 50 });
-    });
-    for (const l of lamps) town.add(lamp, l.x, l.z);
-    cast.push(...crowd(Math.round(W / 34), () => W, doors));
-
+      if (what === 'cocoa') town.add(stall(1), x, z);
+      if (what === 'toys') town.add(stall(2), x, z);
+      if (what === 'sleigh') town.add(sleigh, x, z, 1, 0.25);
+      if (what === 'bench') town.add(bench, x, z);
+      if (what === 'lamp') town.add(lamp, x, z);
+      if (what === 'fire') (town.add(hearth, x, z), glows.flat(GLOW, x, z, 74, 60, '#ff9a3c', 0.42));
+    }
     for (const l of lamps) {
       glows.dot(GLOW, l.x, 33, l.z + 4, 40, 40, '#ffbe5f', 0.5);
       glows.flat(GLOW, l.x, l.z, 58, 50, '#ffbe5f', 0.3);
     }
 
+    const village = new Village({ W, places, doors, blocks, count: Math.max(12, Math.min(130, Math.round(W / 11))), seed: Math.floor(Math.random() * 1e9) }, store.folk);
+    const { folk, beasts } = village;
+    const builds = beasts.map((q) => animal(q.kind, q.seed));
+    const herd = things.filter((o) => o.what === 'sleigh').flatMap((o) => [[-20, -6, 1], [-34, 4, 4], [-38, -12, 8]].map(([x, z, n]) => ({ x: o.x + x, z: o.z + z, yaw: ((n % 5) - 2) * 0.35, build: animal('deer', n), n })));
+    // Bodies: the villagers, then the train's passengers, then whoever is up in the sleigh
+    const locals = folk.map((f) => person(f.seed, f.look));
+    const tourists = Array.from({ length: 6 }, (_, i) => person(700 + i, { kid: i % 2 === 0 }));
+    const pilot = person(777, { santa: true, beard: true });
+    const everyone = [...locals, ...tourists, pilot];
+    const bodies = new Bodies(everyone.map((p) => p.parts));
+    const TRAIN = locals.length;
+    const PILOT = everyone.length - 1;
+
+    const t0 = () => village.t;
     const [shadows, people, air] = [new Mesh(), new Mesh(), new Mesh()];
     interface Puff { x: number; y: number; z: number; vx: number; vy: number; age: number; life: number; k: number; c: string; note?: boolean }
     let puffs: Puff[] = [];
@@ -185,12 +190,11 @@
     };
     // The train comes by now and then, and so does somebody overhead.
     const train = { x: -400, dir: 1, wait: 9 };
-    const riders = Array.from({ length: 6 }, (_, i) => ({ who: person(700 + i, { kid: i % 2 === 0 }), pose: rest() }));
     const flight = { x: -200, wait: 24 };
     const team = animal('deer', 1);
-    const pilot = person(777, { santa: true, beard: true });
     const flakes = Array.from({ length: moving ? Math.round(W / 9) : 0 }, () => ({ x: Math.random() * W, y: Math.random() * 60, z: Math.random() * 76, v: 5 + Math.random() * 5, n: Math.random() * 9 }));
-    const express = (dt: number, m: Mood) => {
+    const express = (dt: number) => {
+      village.out.train = null;
       if (train.wait > 0) {
         train.wait -= dt;
         if (train.wait <= 0) [train.dir, train.x] = [Math.random() < 0.5 ? 1 : -1, 0];
@@ -198,6 +202,7 @@
       }
       train.x += 34 * dt;
       const at = (back: number) => (train.dir > 0 ? train.x - 20 - back : W + 20 - train.x + back);
+      village.out.train = at(30);
       const turn = train.x / 2.6;
       // Seen from the side, a little towards us; it only ever turns by mirroring.
       const yaw = train.dir > 0 ? 0 : Math.PI;
@@ -205,29 +210,31 @@
       const chug = Math.abs(Math.sin(train.x / 5)) * 0.35;
       people.add(side(engine(turn)), at(0), 70.5, 0.9, yaw, chug);
       air.dot(GLOW, at(-20), 11, 73, 34, 26, '#ffe9a8', 0.55);
-      riders.forEach((o, i) => {
-        const car = Math.floor(i / 2);
-        const back = 29 + car * 27;
-        if (i % 2 === 0) people.add(side(carriage(car, turn)), at(back), 70.5, 0.9, yaw, chug);
-        Object.assign(o.pose, { sit: true, ro: i % 3 ? 2.3 + Math.sin(m.t * 8 + i) * 0.3 : 0.2, re: 0.3, lo: 0.2, head: Math.sin(m.t + i) * 0.5, sing: i % 3 > 0, flap: 0.8 });
-        people.add(o.who.boxes(o.pose), at(back + (i % 2 ? 5 : -5)), 70, 0.7, 0.3 * train.dir, 4 + chug);
+      tourists.forEach((o, i) => {
+        const back = 29 + Math.floor(i / 2) * 27;
+        if (i % 2 === 0) people.add(side(carriage(i / 2, turn)), at(back), 70.5, 0.9, yaw, chug);
+        const waving = i % 3 > 0;
+        strike(bodies, TRAIN + i, o, { ...rest(), sit: true, ro: waving ? 2.3 + Math.sin(t * 8 + i) * 0.3 : 0.2, re: 0.3, lo: 0.2, head: Math.sin(t + i) * 0.5, flap: 0.8 }, at(back + (i % 2 ? 5 : -5)), 70, 0.7, 0.3 * train.dir, 4 + chug);
+        bodies.face(TRAIN + i, waving ? Face.smile : Face.calm);
       });
       if (at(0) > -10 && at(0) < W + 10 && Math.random() < dt * 14) puff({ x: at(-7.6), y: 23, z: 70, vx: -train.dir * 5, vy: 8, life: 2.2, k: 2.6, c: '#dfe7f0' });
-      if (train.x > W + 170) train.wait = 28 + Math.random() * 25;
+      if (train.x > W + 170) (train.wait = 28 + Math.random() * 25), tourists.forEach((_, i) => bodies.hide(TRAIN + i));
     };
-    const overhead = (dt: number, m: Mood) => {
+    const overhead = (dt: number) => {
+      village.out.flight = null;
       if (flight.wait > 0) {
         flight.wait -= dt;
         if (flight.wait <= 0) flight.x = -20;
         return;
       }
       flight.x += 30 * dt;
+      village.out.flight = flight.x;
       const y = (k: number) => 58 + Math.sin((flight.x + k) / 34) * 2.4;
-      for (let i = 0; i < 4; i++) people.add(team(m.t * 11 + i, 0), flight.x + 12 + i * 7, 14, 0.32, Math.PI / 2, y(12 + i * 7));
+      for (let i = 0; i < 4; i++) people.add(team(t * 11 + i, 0), flight.x + 12 + i * 7, 14, 0.32, Math.PI / 2, y(12 + i * 7));
       people.add(sleigh.map((o) => ({ ...o, x: -o.x - o.w })), flight.x, 14, 0.34, 0, y(0));
-      people.add(pilot.boxes({ ...rest(), sit: true, ro: 2.4 + Math.sin(m.t * 7) * 0.4 }), flight.x + 1, 15, 0.3, 0.9, y(0) + 2);
+      strike(bodies, PILOT, pilot, { ...rest(), sit: true, ro: 2.4 + Math.sin(t * 7) * 0.4 }, flight.x + 1, 15, 0.3, 0.9, y(0) + 2);
       if (Math.random() < dt * 26) puff({ x: flight.x - 5, y: y(0) + Math.random() * 3, z: 14, vx: -2, vy: -4, life: 1.5, k: 0.9, c: ['#ffe27a', '#ffffff', '#ffb0a8'][Math.floor(Math.random() * 3)] });
-      if (flight.x > W + 60) flight.wait = 50 + Math.random() * 40;
+      if (flight.x > W + 60) (flight.wait = 50 + Math.random() * 40), bodies.hide(PILOT);
     };
     let lastPuff = 0;
     const draw = (dt: number) => {
@@ -235,19 +242,54 @@
       const music = player.status === 'playing';
       if (moving) listen(dt, music);
       const wind = 0.35 + Math.sin(t * 0.37) * 0.3 + Math.max(0, Math.sin(t * 0.21)) ** 8 * 1.2;
-      const m: Mood = { t, dt, music, beat, wind, look: mouse && moving ? { x: mouse.x / s, z: (mouse.y - back) / s / DEEP } : null };
+      Object.assign(village.out, { music, beat, song: music ? player.song.slice(0, 60) : '', mouse: mouse && moving ? { x: mouse.x / s, z: (mouse.y - back) / s / DEEP } : null });
+      if (moving) village.tick(dt);
       shadows.clear(); people.clear(); air.clear();
-      for (const a of cast) {
-        const boxes = a.boxes(m); // moves them, too
-        if (a.away) continue;
-        // A little smaller further away
-        people.add(boxes, a.x, a.z, a.scale * (0.8 + a.z * 0.0022), a.yaw);
-        shadows.flat(SHADOW, a.x, a.z, 17 * a.scale, 13 * a.scale);
-        if (a.glow) air.dot(GLOW, a.x, 8, a.z + 6, a.glow * 2, a.glow * 2, '#ffbe5f', 0.5);
+      folk.forEach((f, i) => {
+        if (f.away) return bodies.hide(i);
+        const { pose, face } = embody(f, village, dt, wind);
+        const body = locals[i];
+        const size = body.scale * (0.8 + f.z * 0.0022); // a little smaller further away
+        const riding = f.doing === 'ride';
+        strike(bodies, i, body, pose, f.x, f.z, riding ? size * 0.9 : size, f.yaw, riding ? 1.5 : 0);
+        bodies.face(i, face);
+        shadows.flat(SHADOW, f.x, f.z, 17 * body.scale, 13 * body.scale);
+        if (riding) people.add(sled, f.x, f.z, 0.95, f.yaw);
+        if (f.held) {
+          const held = thing(f.held, f.id % 5);
+          people.ride(held.boxes, bodies.bones, bodies.at(i) + held.bone * 12);
+        }
+        if (f.held === 'lantern') air.dot(GLOW, f.x, 8, f.z + 6, 28, 28, '#ffbe5f', 0.5);
+        const top = (f.age === 'child' ? 30 : 41) - (f.doing === 'sit' || f.doing === 'down' || f.doing === 'crouch' ? 6 : 0);
+        if (f.bubble) {
+          const pop = Math.min(1, (f.bubble.until - t0()) * 6);
+          air.dot(BUBBLE, f.x, top + 6, f.z + 3, 10 * pop, 11 * pop, '#ffffff', 0.96);
+          air.dot(ICONS[f.bubble.icon], f.x, top + 6.6, f.z + 4, 6.6 * pop, 6.6 * pop, '#ffffff');
+        }
+        if (i === met) {
+          air.dot(WHITE, f.x, top + (f.bubble ? 16 : 3) + Math.sin(t * 5), f.z + 5, 3.4, 1.4, '#ffcb57');
+          air.dot(WHITE, f.x, top + (f.bubble ? 15 : 2) + Math.sin(t * 5), f.z + 5, 1.4, 1.4, '#ffcb57');
+          air.flat(GLOW, f.x, f.z, 34, 26, '#ffcb57', 0.8);
+        }
+      });
+      beasts.forEach((q, i) => {
+        const hop = t0() - q.poked < 0.6 ? Math.sin(((t0() - q.poked) / 0.6) * Math.PI) * 7 : 0;
+        people.add(builds[i](q.step, t * (q.kind === 'cat' ? 1.5 : q.happy > t0() ? 16 : 8) + q.seed, q.sit), q.x, q.z, 0.8 + q.z * 0.0022, q.yaw, hop);
+        shadows.flat(SHADOW, q.x, q.z, 13, 11);
+      });
+      for (const q of herd) (people.add(q.build(0, t * 2 + q.n), q.x, q.z, 0.86, q.yaw), shadows.flat(SHADOW, q.x, q.z, 20, 15));
+      for (const q of places) if (q.kind === 'snowman' && q.built > 0.02) people.add(snowman(q.built >= 1 ? 6 : Math.floor(q.built * 6)), q.x, q.z, 0.9, 0.15);
+      for (const q of village.balls) air.dot(WHITE, q.x, q.y, q.z, 2.4, 2.4, '#ffffff');
+      for (const q of village.splats.splice(0)) for (let j = 0; j < (q.big ? 26 : 6); j++) puff({ x: q.x, y: q.y, z: q.z, vx: (Math.random() - 0.5) * (q.big ? 34 : 18), vy: (q.big ? 14 : 5) * Math.random(), life: q.big ? 0.9 : 0.4, k: q.big ? 2.6 : 1.4, c: '#ffffff' });
+      for (const q of fires) {
+        for (let j = 0; j < 7; j++) {
+          const k = (t * 1.5 + j * 0.37) % 1;
+          air.dot(WHITE, q.x + Math.sin(j * 2.4 + t * 3) * 2.6 * (1 - k), 3 + k * 10, q.z + 2, 3.4 * (1 - k) + 0.6, 3.8 * (1 - k) + 0.6, k < 0.3 ? '#ffe27a' : k < 0.65 ? '#ff9a3c' : '#e2502c', 1 - k * 0.6);
+        }
+        air.dot(GLOW, q.x, 9, q.z + 3, 46 + Math.sin(t * 11) * 3, 40, '#ff9a3c', 0.5);
       }
       for (const d of doors) {
         if (d.open <= 0) continue;
-        d.open -= dt * 1.4;
         people.add(opened(d.house.door, Math.min(1, d.open * 2)), d.hx, d.hz, 1, d.house.yaw);
         air.dot(GLOW, d.x, 7, d.z + 4, 30, 30, '#ffb95a', Math.min(0.5, d.open));
       }
@@ -258,7 +300,7 @@
         else if (k > 20 && k < 23) people.add(shadowOf(p, (k - 21.5) / 1.5), o.x, o.z, 1, o.house.yaw);
       }
       for (const o of clocks) people.add(hands(o.house.clock!, new Date()), o.x, o.z, 1, o.house.yaw);
-      if (moving) (express(dt, m), overhead(dt, m));
+      if (moving) (express(dt), overhead(dt));
       for (const q of flakes) {
         q.y -= q.v * dt;
         q.x += (wind * 7 + Math.sin(t * 1.4 + q.n) * 2) * dt;
@@ -272,22 +314,15 @@
         air.dot(WHITE, q.x, q.y, q.z + 0.6, 1.5, 1.5, q.c, on ? 1 : 0.4);
         if (on && q.n % 4 < 2) air.dot(GLOW, q.x, q.y, q.z + 0.7, 7 + kick * 5, 7 + kick * 5, q.c, 0.35);
       }
-      for (let i = balls.length - 1; i >= 0; i--) {
-        const q = balls[i];
-        q.vy -= 46 * dt;
-        [q.x, q.y, q.z] = [q.x + q.vx * dt, q.y + q.vy * dt, q.z + q.vz * dt];
-        air.dot(WHITE, q.x, q.y, q.z, 2.4, 2.4, '#ffffff');
-        if (q.y > 0) continue;
-        balls.splice(i, 1);
-        for (let j = 0; j < 4; j++) puff({ x: q.x, y: 1, z: q.z, vx: (Math.random() - 0.5) * 16, vy: 7 * Math.random(), life: 0.4, k: 1.3, c: '#ffffff' });
-      }
       if (moving && t - lastPuff > 0.32) {
         lastPuff = t;
         for (const q of smoke) if (Math.random() < 0.6) puff({ ...q, vx: 1 + wind * 5, vy: 5, life: 3.4, k: 2, c: '#b9c6d6' });
-        for (const a of cast) {
-          if (a.breath === 'steam' && Math.random() < 0.35) puff({ x: a.x + 4, y: 19, z: a.z + 4, vx: 0, vy: 5, life: 1.1, k: 1.1, c: '#ffffff' });
-          if (a.breath === 'note' && Math.random() < 0.16) puff({ x: a.x, y: 36, z: a.z, vx: (Math.random() - 0.5) * 5, vy: 8, life: 1.8, k: 1.1, c: ['#ffd86b', '#ff8f86', '#8fd0ff'][Math.floor(Math.random() * 3)], note: true });
+        for (const f of folk) {
+          if (f.away) continue;
+          if (f.held === 'mug' && Math.random() < 0.35) puff({ x: f.x + 3, y: 19, z: f.z + 4, vx: 0, vy: 5, life: 1.1, k: 1.1, c: '#ffffff' });
+          if ((f.doing === 'sing' || f.doing === 'play') && Math.random() < 0.08) puff({ x: f.x, y: 36, z: f.z, vx: (Math.random() - 0.5) * 5, vy: 8, life: 1.8, k: 1.1, c: ['#ffd86b', '#ff8f86', '#8fd0ff'][Math.floor(Math.random() * 3)], note: true });
         }
+        for (const q of fires) puff({ x: q.x, y: 13, z: q.z, vx: 1 + wind * 4, vy: 8, life: 1.6, k: 0.7, c: '#ffb04a' });
       }
       puffs = puffs.filter((q) => (q.age += dt) < q.life);
       for (const q of puffs) {
@@ -303,38 +338,79 @@
       paint.draw(shadows, false);
       paint.draw(town, true, true);
       paint.draw(people, true);
+      paint.crowd(bodies);
       paint.draw(glows, false, true);
       paint.draw(air, false);
     };
 
-    poke = (px, py) => {
-      const near = cast.map((a) => ({ a, d: Math.hypot(sx(a.x) - px, sy(14, a.z) - py) })).sort((p, q) => p.d - q.d)[0];
-      if (!moving || !near || near.d > 20 * s) return;
-      near.a.poked = t;
-      for (let i = 0; i < 9; i++) puff({ x: near.a.x, y: 34, z: near.a.z + 2, vx: Math.cos(i * 0.7) * 13, vy: 9 + Math.sin(i * 0.7) * 11, life: 0.9, k: 1.5, c: ['#ffd86b', '#ff6b6b', '#45cf7c'][i % 3] });
+    const meet = () => {
+      const f = folk[met];
+      if (!f) return void (card = null);
+      const age = { child: 'child', grown: '', old: 'elder' }[f.age];
+      card = {
+        id: met, left: Math.round(sx(f.away ? doors[f.home].x : f.x)), name: f.job === 'santa' ? 'Santa' : `${f.name} ${f.family}`,
+        who: [f.job ? JOB[f.job] : age, village.character(f)].filter(Boolean).join(', '),
+        feeling: village.feeling(f), doing: village.describe(f), because: village.because(f), friends: village.friends(f), memories: f.memories.slice(0, 3).map((m) => m.text),
+        needs: NEEDS.map((n) => ({ name: LABEL[n], v: Math.round(f.need[n] * 100) })),
+      };
+    };
+    pick = (px, py) => {
+      const at = (q: { x: number; z: number }) => Math.hypot(sx(q.x) - px, sy(15, q.z) - py);
+      const f = folk.reduce<Folk | null>((a, o) => (o.away || (a && at(a) <= at(o)) ? a : o), null);
+      const q = beasts.reduce((a, o) => (at(o) < at(a) ? o : a));
+      if (moving && at(q) < 9 * s && (!f || at(q) < at(f))) {
+        [q.poked, q.happy] = [village.t, village.t + 4];
+        for (let i = 0; i < 5; i++) puff({ x: q.x, y: 14, z: q.z + 2, vx: Math.cos(i * 1.3) * 9, vy: 12, life: 0.8, k: 1.5, c: '#ff6b6b' });
+        return;
+      }
+      if (!f || at(f) > 20 * s) return void ((met = -1), (card = null));
+      met = f.id;
+      meet();
+      if (!moving) return;
+      village.poke(f);
+      for (let i = 0; i < 9; i++) puff({ x: f.x, y: 34, z: f.z + 2, vx: Math.cos(i * 0.7) * 13, vy: 9 + Math.sin(i * 0.7) * 11, life: 0.9, k: 1.5, c: ['#ffd86b', '#ff6b6b', '#45cf7c'][i % 3] });
     };
 
-    // Let everyone settle in before the first picture.
-    for (let i = 0; i < 40; i++) for (const a of cast) a.boxes({ t: (t += 0.002), dt: 0.1, music: false, beat: 0, wind: 0.4, look: null });
-    for (const d of doors) d.open = 0;
-    balls.length = 0;
+    // Life has been going on for a while when we look in.
+    for (let i = 0; i < 1300; i++) village.tick(0.1);
+    village.splats.length = 0;
+    everyone.forEach((_, i) => i >= TRAIN && bodies.hide(i));
     draw(0);
-    if (!moving) return () => paint.end();
+    const keep = () => (store.folk = village.keep());
+    if (!moving) return () => (keep(), paint.end());
     let last = performance.now();
+    let [cost, skip, shown, saved] = [0, false, 0, last];
     let frame = requestAnimationFrame(function live(now) {
       frame = requestAnimationFrame(live);
-      if (now - last < 32) return; // thirty pictures a second is plenty
+      // Every picture the screen can show; every other one on a computer that can't keep up.
+      skip = cost > 9 && !skip;
+      if (skip) return;
       const dt = Math.min(0.1, (now - last) / 1000);
       last = now;
+      const from = performance.now();
       draw(dt);
+      cost += (performance.now() - from - cost) * 0.05;
+      if (now - shown > 350 && (met >= 0 || card)) (shown = now), meet();
+      if (now - saved > 120_000) (saved = now), keep(), store.save();
     });
-    return () => (cancelAnimationFrame(frame), paint.end());
+    return () => (cancelAnimationFrame(frame), keep(), paint.end());
   });
 </script>
 
+<svelte:window onkeydown={(e) => e.key === 'Escape' && ((met = -1), (card = null))} />
 {#if store.settings.village}
   <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
-  <div class="village" aria-hidden="true" bind:clientWidth={w} bind:clientHeight={h} onclick={(e) => poke(e.offsetX, e.offsetY)} onpointermove={(e) => (mouse = { x: e.offsetX, y: e.offsetY })} onpointerleave={() => (mouse = null)}><canvas bind:this={ground}></canvas><canvas bind:this={canvas}></canvas></div>
+  <div class="village" aria-hidden="true" bind:clientWidth={w} bind:clientHeight={h} onclick={(e) => pick(e.offsetX, e.offsetY)} onpointermove={(e) => (mouse = { x: e.offsetX, y: e.offsetY })} onpointerleave={() => (mouse = null)}><canvas bind:this={ground}></canvas><canvas bind:this={canvas}></canvas></div>
+  {#if card}
+    <section class="card" style:left="clamp(12px, {card.left - 150}px, calc(100% - 312px))" style:--tip="{card.left}px" aria-label="About {card.name}">
+      <header><b class="clip">{card.name}</b><span>{card.feeling}</span><button onclick={() => ((met = -1), (card = null))} aria-label="Close">×</button></header>
+      <p class="soft clip">{card.who}</p>
+      <p>{card.doing}{#if card.because}{' '}<i>{card.because}</i>{/if}</p>
+      <ul class="needs">{#each card.needs as n (n.name)}<li title="{n.name}: {n.v}%"><span>{n.name}</span><b style:--v="{n.v}%" class={{ low: n.v < 25 }}></b></li>{/each}</ul>
+      {#if card.friends.length}<p class="soft">{#each card.friends as f, i}{i ? ', ' : ''}{f.name} ({f.how}){/each}</p>{/if}
+      {#if card.memories.length}<ul class="soft mem">{#each card.memories as m}<li class="clip">{m}</li>{/each}</ul>{/if}
+    </section>
+  {/if}
 {/if}
 <!-- Snow lying on the player. -->
 <svg class="drift" aria-hidden="true" width="100%" height="15">
@@ -355,6 +431,17 @@
   /* The village stands on the player, which makes room for it. */
   .village { position: absolute; left: 0; right: 0; bottom: calc(100% - 8px); height: calc(var(--village) + 8px); overflow: hidden; background: #152c4c; }
   canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+  .village { cursor: pointer; }
+  .card { position: absolute; bottom: calc(100% + var(--village) + 8px); width: 300px; z-index: 20; padding: 12px 14px; border-radius: 10px; background: var(--raised); color: var(--ink); border: 1px solid var(--line); box-shadow: 0 10px 30px #0007; font-size: 14px; display: grid; gap: 6px; }
+  .card header { display: flex; align-items: baseline; gap: 10px; }
+  .card header b { flex: 1; font-size: 17px; font-weight: 700; }
+  .card header span { color: var(--accent); font-weight: 600; }
+  .card button { width: 26px; height: 26px; border-radius: 6px; font-size: 20px; line-height: 1; }
+  .card button:hover { background: var(--hover); }
+  .needs { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px 12px; font-size: 13px; }
+  .needs b { display: block; height: 5px; margin-top: 2px; border-radius: 3px; background: linear-gradient(90deg, #35a36a var(--v), var(--line) var(--v)); }
+  .needs b.low { background: linear-gradient(90deg, #e0503f var(--v), var(--line) var(--v)); }
+  .mem { border-top: 1px solid var(--line); padding-top: 6px; }
   :global(footer:has(> .village)) { --village: 128px; margin-top: var(--village); }
   @media (max-height: 859px) { :global(footer:has(> .village)) { --village: 108px; } }
   @media (max-height: 699px) { :global(footer:has(> .village)) { --village: 72px; } }

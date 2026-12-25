@@ -61,6 +61,8 @@ class Store {
   favorites = $state.raw<Station[]>([]);
   history = $state.raw<HistoryEntry[]>([]);
   view = $state<View>('near');
+  /** What the Christmas villagers remember of each other. Not shown here, so not reactive. */
+  folk: Record<number, { l: [number, number][]; m: string[] }> = {};
   ready = $state(false);
 
   area = $state.raw<Area | null>(null);
@@ -109,6 +111,7 @@ class Store {
       Object.assign(this.settings, shell && { look: shell, everyday: shell }, saved, { alarm: { ...defaults.alarm, ...s.settings?.alarm } });
       this.favorites = s.favorites ?? [];
       this.history = s.history ?? [];
+      this.folk = s.folk ?? {};
     }
     this.view = this.settings.view;
     this.ready = true;
@@ -152,7 +155,7 @@ class Store {
     this.#saveTimer = 0;
     if (!this.ready) return;
     try {
-      await api.saveState({ settings: $state.snapshot(this.settings), favorites: this.favorites, history: this.history });
+      await api.saveState({ settings: $state.snapshot(this.settings), favorites: this.favorites, history: this.history, folk: this.folk });
     } catch (e) {
       this.say(`Couldn’t save your settings: ${(e as Error).message}`);
     }

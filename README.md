@@ -42,14 +42,18 @@ What to expect:
 - Search by ZIP code or by city and state, on a real map that works offline.
 - Presets on keys 1 to 8, light and dark modes, four radio colours, and an adjustable display size.
 - A Christmas theme with a string of lights on the dial, one bulb per station. The tree button in the header turns it on and off from December 1 to January 6; Settings has it all year. Its Christmas tab gathers Christmas stations by mood, including the FM stations playing Christmas music now, nearest first.
-- A blocky 3D village lives above the player in the Christmas theme. About 100 little people skate, sing, shop, throw snowballs, walk their dogs, pull sleds and go in and out of the houses. They dance to the beat while the radio plays, look towards the mouse, and jump when clicked. A steam train and Santa's sleigh pass by now and then, and the clock towers show the real time. Settings can hide the village or keep it still, and it hides itself in very short windows.
+- A blocky 3D village lives above the player in the Christmas theme, and its people run their own lives.
+  - Each villager has a name, a family, a home, a character, needs, moods, friendships and memories. They choose what to do from what the village offers: skate, sing, get cocoa, keep a stall, build a snowman (or knock one down), throw snowballs, play tag, give presents, help someone who fell, or go home to rest.
+  - They talk and pass on news, so what one person does changes what others think of them. Friendships and a few memories are kept between runs.
+  - Click someone to meet them and see what they are doing and why. They dance to the beat of the radio and look towards the mouse.
+  - A steam train and Santa's sleigh pass by now and then, and the clock towers show the real time. Settings can hide the village or hold it still, and it hides itself in very short windows.
 - Keeps working when the FCC service is down, using saved or bundled station data (Settings shows its date).
 
 Keyboard: Space plays or stops, ← and → seek, 1 to 8 play presets, M mutes, / or Ctrl+F filters.
 
 ### Make a theme
 
-Themes live in `desktop/src/themes`. Add a plain colour theme to `everyday.ts`, or make a folder with an `index.ts` that exports a `Theme`; the app finds it by itself. `theme.ts` describes everything a theme can set: colours, bulb colours, a speaker picture, scenery, and a season with its own header button and tab of stations. `christmas` is a full example. Its village is drawn with WebGL: `voxel.ts` draws boxes, `people.ts` makes the villagers, `town.ts` the buildings, and `life.ts` gives everyone something to do.
+Themes live in `desktop/src/themes`. Add a plain colour theme to `everyday.ts`, or make a folder with an `index.ts` that exports a `Theme`; the app finds it by itself. `theme.ts` describes everything a theme can set: colours, bulb colours, a speaker picture, scenery, and a season with its own header button and tab of stations. `christmas` is a full example. Its village is drawn with WebGL: `voxel.ts` draws boxes, `people.ts` makes the bodies, `town.ts` the buildings and `plan.ts` the layout. `brain.ts` holds the villagers' minds and needs no window, so it can be simulated on its own; `life.ts` turns what they do and feel into how they move.
 
 ## Install and run
 
