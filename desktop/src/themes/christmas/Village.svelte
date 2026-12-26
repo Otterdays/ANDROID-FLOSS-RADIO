@@ -401,6 +401,9 @@
 {#if store.settings.village}
   <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
   <div class="village" aria-hidden="true" bind:clientWidth={w} bind:clientHeight={h} onclick={(e) => pick(e.offsetX, e.offsetY)} onpointermove={(e) => (mouse = { x: e.offsetX, y: e.offsetY })} onpointerleave={() => (mouse = null)}><canvas bind:this={ground}></canvas><canvas bind:this={canvas}></canvas></div>
+  {#if !store.settings.lively}
+    <button class="wake" onclick={() => ((store.settings.lively = true), store.save())}><svg viewBox="0 0 10 12" width="10" height="12" aria-hidden="true"><path d="M0 0l10 6-10 6z" fill="currentColor" /></svg>Bring the village to life</button>
+  {/if}
   {#if card}
     <section class="card" style:left="clamp(12px, {card.left - 150}px, calc(100% - 312px))" style:--tip="{card.left}px" aria-label="About {card.name}">
       <header><b class="clip">{card.name}</b><span>{card.feeling}</span><button onclick={() => ((met = -1), (card = null))} aria-label="Close">×</button></header>
@@ -432,6 +435,8 @@
   .village { position: absolute; left: 0; right: 0; bottom: calc(100% - 8px); height: calc(var(--village) + 8px); overflow: hidden; background: #152c4c; }
   canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
   .village { cursor: pointer; }
+  .wake { position: absolute; left: 50%; bottom: calc(100% + var(--village) - 48px); translate: -50%; z-index: 13; display: flex; align-items: center; gap: 9px; padding: 8px 16px; border-radius: 99px; background: #fff; color: #14263f; font-weight: 700; white-space: nowrap; box-shadow: 0 3px 12px #0008; }
+  .wake:hover { background: #ffe9b0; }
   .card { position: absolute; bottom: calc(100% + var(--village) + 8px); width: 300px; z-index: 20; padding: 12px 14px; border-radius: 10px; background: var(--raised); color: var(--ink); border: 1px solid var(--line); box-shadow: 0 10px 30px #0007; font-size: 14px; display: grid; gap: 6px; }
   .card header { display: flex; align-items: baseline; gap: 10px; }
   .card header b { flex: 1; font-size: 17px; font-weight: 700; }
@@ -445,5 +450,5 @@
   :global(footer:has(> .village)) { --village: 128px; margin-top: var(--village); }
   @media (max-height: 859px) { :global(footer:has(> .village)) { --village: 108px; } }
   @media (max-height: 699px) { :global(footer:has(> .village)) { --village: 72px; } }
-  @media (max-height: 579px) { .village { display: none; } :global(footer:has(> .village)) { margin-top: 0; } }
+  @media (max-height: 579px) { .village, .wake { display: none; } :global(footer:has(> .village)) { margin-top: 0; } }
 </style>

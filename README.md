@@ -46,7 +46,7 @@ What to expect:
   - Each villager has a name, a family, a home, a character, needs, moods, friendships and memories. They choose what to do from what the village offers: skate, sing, get cocoa, keep a stall, build a snowman (or knock one down), throw snowballs, play tag, give presents, help someone who fell, or go home to rest.
   - They talk and pass on news, so what one person does changes what others think of them. Friendships and a few memories are kept between runs.
   - Click someone to meet them and see what they are doing and why. They dance to the beat of the radio and look towards the mouse.
-  - A steam train and Santa's sleigh pass by now and then, and the clock towers show the real time. Settings can hide the village or hold it still, and it hides itself in very short windows.
+  - A steam train and Santa's sleigh pass by now and then, and the clock towers show the real time. Settings can hide the village or hold it still (it starts still if animations are off in Windows, with a button to wake it), and it hides itself in very short windows.
 - Keeps working when the FCC service is down, using saved or bundled station data (Settings shows its date).
 
 Keyboard: Space plays or stops, ← and → seek, 1 to 8 play presets, M mutes, / or Ctrl+F filters.
